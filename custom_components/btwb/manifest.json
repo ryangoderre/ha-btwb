@@ -1,0 +1,11 @@
+{
+  "domain": "btwb",
+  "name": "Beyond the Whiteboard",
+  "codeowners": ["@ryangoderre"],
+  "config_flow": true,
+  "documentation": "https://github.com/ryangoderre/ha-btwb",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/ryangoderre/ha-btwb/issues",
+  "requirements": ["beautifulsoup4>=4.12.0"],
+  "version": "0.1.0"
+}

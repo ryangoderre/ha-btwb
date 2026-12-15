@@ -1,0 +1,31 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Beyond the Whiteboard",
+        "description": "Sign in with the email and password you use on btwb.com. Home Assistant signs in to the website to read your workout history and Fitness Level.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to Beyond the Whiteboard again",
+        "description": "BTWB no longer accepts the saved password for {email}. Enter the current one.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "BTWB didn't accept that email and password.",
+      "cannot_connect": "Couldn't reach btwb.com. Check the connection and try again.",
+      "unknown": "BTWB answered in a way this integration doesn't understand. Check the Home Assistant log for details."
+    },
+    "abort": {
+      "already_configured": "This BTWB account is already set up.",
+      "reauth_successful": "Signed in again.",
+      "wrong_account": "That password signed in to a different BTWB account than the one set up here."
+    }
+  }
+}
