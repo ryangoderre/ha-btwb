@@ -1,37 +1,30 @@
 """Beyond the Whiteboard (btwb.com) integration.
 
-Signs in on setup so bad credentials and outages surface in the UI, then
-backfills the workout history into local storage in the background.
-Platforms (calendar, sensors) arrive in later phases.
+Signs in on setup so bad credentials and outages surface in the UI, keeps a
+local copy of the workout history (backfilled once, then synced daily) and
+serves it as a calendar and an "on this day" sensor.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, Platform
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
-from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.start import async_at_started
 
 from .api import BtwbAuthError, BtwbClient, BtwbError
-from .const import BACKFILL_RETRY
-from .history import async_backfill
+from .const import SYNC_TIME
+from .coordinator import BtwbCoordinator
 from .store import HistoryStore
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS: list[str] = []
+PLATFORMS = [Platform.CALENDAR, Platform.SENSOR]
 
-
-@dataclass
-class BtwbData:
-    client: BtwbClient
-    store: HistoryStore
-
-
-type BtwbConfigEntry = ConfigEntry[BtwbData]
+type BtwbConfigEntry = ConfigEntry[BtwbCoordinator]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: BtwbConfigEntry) -> bool:
@@ -54,43 +47,36 @@ async def async_setup_entry(hass: HomeAssistant, entry: BtwbConfigEntry) -> bool
 
     store = HistoryStore(hass, entry.entry_id)
     await store.async_load()
-    entry.runtime_data = BtwbData(client, store)
+    coordinator = BtwbCoordinator(hass, entry, client, store)
+    entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _LOGGER.info(
         "BTWB signed in as member %s; %d results stored", member_id, len(store.results)
     )
 
-    if not store.meta.get("backfill_complete"):
-        _start_backfill(hass, entry)
-    return True
+    async def _on_started(_hass: HomeAssistant) -> None:
+        # After startup, so the first sync doesn't slow HA's boot.
+        if store.meta.get("backfill_complete"):
+            await coordinator.async_refresh()
+        else:
+            coordinator.async_start_backfill()
 
+    async def _daily_sync(_now) -> None:
+        await coordinator.async_refresh()
 
-@callback
-def _start_backfill(hass: HomeAssistant, entry: BtwbConfigEntry) -> None:
-    # Background task: cancelled automatically if the entry unloads.
-    entry.async_create_background_task(
-        hass, _async_run_backfill(hass, entry), "btwb history backfill"
+    async def _midnight(_now) -> None:
+        coordinator.async_update_listeners()  # "on this day" moves to the new date
+
+    entry.async_on_unload(async_at_started(hass, _on_started))
+    entry.async_on_unload(
+        async_track_time_change(
+            hass, _daily_sync, hour=SYNC_TIME[0], minute=SYNC_TIME[1], second=0
+        )
     )
-
-
-async def _async_run_backfill(hass: HomeAssistant, entry: BtwbConfigEntry) -> None:
-    data = entry.runtime_data
-    try:
-        await async_backfill(hass, data.client, data.store)
-    except BtwbAuthError:
-        _LOGGER.warning("BTWB history backfill stopped: sign-in rejected")
-        entry.async_start_reauth(hass)
-    except BtwbError as err:
-        _LOGGER.warning(
-            "BTWB history backfill stopped (%s); retrying in %d minutes",
-            err,
-            BACKFILL_RETRY // 60,
-        )
-        entry.async_on_unload(
-            async_call_later(
-                hass, BACKFILL_RETRY, callback(lambda _now: _start_backfill(hass, entry))
-            )
-        )
+    entry.async_on_unload(
+        async_track_time_change(hass, _midnight, hour=0, minute=0, second=1)
+    )
+    return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: BtwbConfigEntry) -> bool:

@@ -1,16 +1,6 @@
-import importlib.util
-import sys
 from pathlib import Path
 
-# Load parser.py directly by path so the test doesn't import the package's
-# __init__.py (which needs Home Assistant installed).
-_ROOT = Path(__file__).resolve().parent.parent
-_spec = importlib.util.spec_from_file_location(
-    "btwb_parser", _ROOT / "custom_components" / "btwb" / "parser.py"
-)
-parser = importlib.util.module_from_spec(_spec)
-sys.modules[_spec.name] = parser  # dataclasses look the module up here
-_spec.loader.exec_module(parser)
+from custom_components.btwb import parser
 
 FIXTURE = (Path(__file__).parent / "fixtures" / "history_page.html").read_text()
 

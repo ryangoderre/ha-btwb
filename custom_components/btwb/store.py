@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, SAVE_DELAY, STORAGE_VERSION
+from .display import index_by_date
 
 
 class HistoryStore:
@@ -17,13 +18,22 @@ class HistoryStore:
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}"
         )
         self.results: dict[str, dict[str, Any]] = {}
-        # e.g. backfill_complete, backfill_next_page, last_full_sync
+        # e.g. backfill_complete, backfill_next_page, last_full_sync, last_sync
         self.meta: dict[str, Any] = {}
+        self._by_date: dict[str, list[dict[str, Any]]] | None = None
 
     async def async_load(self) -> None:
         if data := await self._store.async_load():
             self.results = data.get("results", {})
             self.meta = data.get("meta", {})
+        self._by_date = None
+
+    @property
+    def by_date(self) -> dict[str, list[dict[str, Any]]]:
+        """ISO date -> that day's results; rebuilt lazily after changes."""
+        if self._by_date is None:
+            self._by_date = index_by_date(self.results.values())
+        return self._by_date
 
     def _data(self) -> dict[str, Any]:
         return {"meta": self.meta, "results": self.results}
@@ -41,6 +51,7 @@ class HistoryStore:
                 changed += 1
             self.results[result["id"]] = result
         if new or changed:
+            self._by_date = None
             self._schedule_save()
         return new, changed
 

@@ -1,0 +1,101 @@
+"""How stored results are shown: calendar text and "on this day".
+
+Plain Python (no Home Assistant imports) so it can be unit tested.
+"""
+from __future__ import annotations
+
+from calendar import isleap
+from collections import defaultdict
+from collections.abc import Iterable
+from datetime import date
+import re
+from typing import Any
+
+from .const import BASE_URL
+
+# "5625 lbs | 105 lbs, 125 lbs, ..." -> total volume, then the loads.
+_WEIGHT_TOTAL_RE = re.compile(r"^[\d.,]+ (lbs|kg)$")
+
+
+def display_result(result: str) -> str:
+    """The score as a person reads it.
+
+    Lift results lead with total volume, which nobody remembers; the loads
+    after "|" are the interesting part. Everything else is shown as is.
+    """
+    if not result:
+        return "Completed"
+    total, sep, rest = result.partition(" | ")
+    if sep and _WEIGHT_TOTAL_RE.match(total):
+        return rest
+    return result
+
+
+def rx_label(rx: bool | None) -> str:
+    return {True: "Rx'd", False: "Scaled"}.get(rx, "")
+
+
+def session_url(session_id: str) -> str:
+    return f"{BASE_URL}/workout_sessions/{session_id}"
+
+
+def index_by_date(results: Iterable[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """ISO date -> that day's results, in the order they were logged."""
+    by_date: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in results:
+        by_date[r["date"]].append(r)
+    for day in by_date.values():
+        day.sort(key=lambda r: int(r["id"]))  # session IDs grow over time
+    return dict(by_date)
+
+
+def event_description(r: dict[str, Any]) -> str:
+    """Calendar event body: score, then the workout, then notes, then a link."""
+    score = " · ".join(p for p in (display_result(r["result"]), rx_label(r["rx"])) if p)
+    parts = [score]
+    if r.get("description"):
+        parts.append(r["description"])
+    if r.get("notes"):
+        parts.append(f"Notes: {r['notes']}")
+    parts.append(session_url(r["id"]))
+    return "\n\n".join(parts)
+
+
+def _same_day_dates(today: date, first_year: int) -> list[date]:
+    """This calendar day in each past year, newest first.
+
+    Feb 29 results show on Feb 28 in non-leap years, so they stay in February.
+    """
+    days = []
+    for year in range(today.year - 1, first_year - 1, -1):
+        if today.month == 2 and today.day == 29 and not isleap(year):
+            continue  # shown on that year's Feb 28 instead (see below)
+        days.append(date(year, today.month, today.day))
+        if today.month == 2 and today.day == 28 and not isleap(today.year) and isleap(year):
+            days.append(date(year, 2, 29))
+    return days
+
+
+def on_this_day(
+    by_date: dict[str, list[dict[str, Any]]], today: date
+) -> list[dict[str, Any]]:
+    """Past years' results on today's month and day, newest first."""
+    if not by_date:
+        return []
+    first_year = int(min(by_date)[:4])
+    workouts = []
+    for day in _same_day_dates(today, first_year):
+        for r in by_date.get(day.isoformat(), []):
+            workouts.append(
+                {
+                    "date": r["date"],
+                    "year": day.year,
+                    "years_ago": today.year - day.year,
+                    "workout": r["workout"],
+                    "result": display_result(r["result"]),
+                    "rx": r["rx"],
+                    "notes": r["notes"],
+                    "url": session_url(r["id"]),
+                }
+            )
+    return workouts

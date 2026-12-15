@@ -78,7 +78,7 @@ Columns: `Date, Formatted Result, Result, Performed, Workout, Description, Notes
 - Optional later: next-expiring-result sensor for re-test reminders; morning "on this day" notification.
 
 ### Edge cases
-- Feb 29 results in non-leap years: decide whether to show on Feb 28 or Mar 1 (pick one, make it consistent).
+- Feb 29 results in non-leap years show on **Feb 28** (`display._same_day_dates`).
 - Dates with no history (currently only Dec 25): card shows "Nothing logged on this day in past years."
 - Results with empty score → show "Completed".
 
@@ -86,8 +86,8 @@ Columns: `Date, Formatted Result, Result, Performed, Workout, Description, Notes
 
 1. **Skeleton + config flow** — `manifest.json` (requirements: `beautifulsoup4`), `const.py`, `config_flow.py` (email + password, validates real login, unique_id = member ID), `api.py` (login/CSRF/session, member ID discovery), strings/translations. Goal: "Beyond the Whiteboard" can be added in the test HA.
 2. **Scraper + store + backfill** — list-page parser, `store.py`, backfill with throttling, count check vs CSV.
-3. **Calendar + on-this-day sensor** + example Markdown dashboard card.
+3. **Calendar + on-this-day sensor** + example Markdown dashboard card (`examples/`), plus the daily incremental sync (pulled forward from phase 5): startup + daily at `SYNC_TIME`, manual via `homeassistant.update_entity`.
 4. **Fitness Level sensors** — overview + 8 categories + per-result cards.
-5. **Sync polish** — daily incremental sync, weekly re-scan, `full_resync` service, reauth flow, diagnostics.
+5. **Sync polish** — weekly re-scan, `full_resync` service, diagnostics (reauth flow already done in phase 1).
 
 Be polite to btwb.com: throttle requests, set a clear User-Agent, cache, and never scrape more than needed.

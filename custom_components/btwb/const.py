@@ -16,6 +16,7 @@ CONF_MEMBER_ID = "member_id"
 HISTORY_PATH = "/members/{member_id}/workout_sessions"  # ?page=N, 15 per page
 MAX_HISTORY_PAGES = 2000  # safety stop; ~190 pages as of Dec 2026
 BACKFILL_RETRY = 30 * 60  # seconds before retrying a failed backfill
+SYNC_TIME = (21, 0)  # local (hour, minute) of the daily sync; also runs at startup
 
 STORAGE_VERSION = 1
 SAVE_DELAY = 10  # seconds; batches the many small writes during a backfill

@@ -1,0 +1,18 @@
+# "On this day" dashboard card.
+# Dashboard → ⋮ → Edit dashboard → Add card → Manual, then paste this.
+# Reads sensor.btwb_on_this_day; updates at midnight and after each sync.
+type: markdown
+title: On this day
+content: |
+  {%- set ws = state_attr('sensor.btwb_on_this_day', 'workouts') or [] %}
+  {%- if not ws %}
+  Nothing logged on this day in past years.
+  {%- else %}
+  {%- for year, items in ws | groupby('year') | reverse %}
+  #### {{ year }} · {{ items[0].years_ago }} year{{ '' if items[0].years_ago == 1 else 's' }} ago
+  {%- for w in items %}
+  **[{{ w.workout }}]({{ w.url }})**: {{ w.result }}{{ ' (scaled)' if w.rx == false }}
+  {%- if w.notes %}<br><small>{{ w.notes | replace('\n', ' · ') }}</small>{% endif %}
+  {% endfor %}
+  {%- endfor %}
+  {%- endif %}

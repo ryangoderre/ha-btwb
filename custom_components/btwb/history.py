@@ -76,3 +76,32 @@ async def async_backfill(
         len(store.results),
         page,
     )
+
+
+async def async_sync_recent(
+    hass: HomeAssistant, client: BtwbClient, store: HistoryStore
+) -> int:
+    """Fetch results logged since the last sync. Returns how many are new.
+
+    Newest results are on page 1. Go on to the next page only while a whole
+    page was unseen, so a normal day costs one request.
+    """
+    page, total_new = 1, 0
+    while True:
+        parsed = await async_fetch_history_page(hass, client, page)
+        new, changed = store.async_add(parsed.results)
+        total_new += new
+        _LOGGER.debug("BTWB sync page %d: %d new, %d changed", page, new, changed)
+        if (
+            not parsed.results
+            or new < len(parsed.results)
+            or parsed.next_page is None
+            or parsed.next_page <= page
+            or parsed.next_page > MAX_HISTORY_PAGES
+        ):
+            break
+        page = parsed.next_page
+    store.async_set_meta(last_sync=dt_util.utcnow().isoformat())
+    if total_new:
+        _LOGGER.info("BTWB sync: %d new results", total_new)
+    return total_new
