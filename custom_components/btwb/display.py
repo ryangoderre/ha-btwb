@@ -39,6 +39,42 @@ def session_url(session_id: str) -> str:
     return f"{BASE_URL}/workout_sessions/{session_id}"
 
 
+def result_item(r: dict[str, Any]) -> dict[str, Any]:
+    """A stored result as the sidebar panel shows it."""
+    return {
+        "id": r["id"],
+        "date": r["date"],
+        "workout": r["workout"],
+        "result": display_result(r["result"]),
+        "rx": r["rx"],
+        "description": r.get("description") or "",
+        "notes": r.get("notes") or "",
+        "change": r.get("change"),
+        "improved": r.get("improved"),
+        "url": session_url(r["id"]),
+    }
+
+
+def same_day_all_years(
+    by_date: dict[str, list[dict[str, Any]]], month: int, day: int, today: date
+) -> list[dict[str, Any]]:
+    """Every year's results on this month and day, newest first (for the panel).
+
+    Unlike on_this_day this works for any date and includes the current
+    year; only today's own results are left out (they aren't history yet).
+    """
+    suffix = f"-{month:02d}-{day:02d}"
+    days = sorted(
+        (d for d in by_date if d.endswith(suffix) and d != today.isoformat()),
+        reverse=True,
+    )
+    return [
+        {**result_item(r), "year": int(d[:4]), "years_ago": today.year - int(d[:4])}
+        for d in days
+        for r in reversed(by_date[d])  # later-logged first, like search
+    ]
+
+
 def index_by_date(results: Iterable[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
     """ISO date -> that day's results, in the order they were logged."""
     by_date: dict[str, list[dict[str, Any]]] = defaultdict(list)

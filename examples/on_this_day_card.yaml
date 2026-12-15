@@ -1,18 +1,34 @@
 # "On this day" dashboard card.
 # Dashboard → ⋮ → Edit dashboard → Add card → Manual, then paste this.
 # Reads sensor.btwb_on_this_day; updates at midnight and after each sync.
+# Shows the newest `limit` results; the rest are behind "Show N more".
 type: markdown
 title: On this day
 content: |
+  {%- set limit = 4 %}
   {%- set ws = state_attr('sensor.btwb_on_this_day', 'workouts') or [] %}
+  {%- macro by_year(items, continued_year=none) %}
+  {%- for year, group in items | groupby('year') | reverse %}
+  {%- if year != continued_year %}
+
+  #### {{ year }} · {{ group[0].years_ago }} year{{ '' if group[0].years_ago == 1 else 's' }} ago
+  {%- endif %}
+  {%- for w in group %}
+
+  **[{{ w.workout }}]({{ w.url }})**: {{ w.result }}{{ ' (scaled)' if w.rx == false }}
+  {%- if w.notes %}<br><small>{{ w.notes | replace('\n', ' · ') }}</small>{% endif %}
+  {%- endfor %}
+  {%- endfor %}
+  {%- endmacro %}
   {%- if not ws %}
   Nothing logged on this day in past years.
   {%- else %}
-  {%- for year, items in ws | groupby('year') | reverse %}
-  #### {{ year }} · {{ items[0].years_ago }} year{{ '' if items[0].years_ago == 1 else 's' }} ago
-  {%- for w in items %}
-  **[{{ w.workout }}]({{ w.url }})**: {{ w.result }}{{ ' (scaled)' if w.rx == false }}
-  {%- if w.notes %}<br><small>{{ w.notes | replace('\n', ' · ') }}</small>{% endif %}
-  {% endfor %}
-  {%- endfor %}
+  {{- by_year(ws[:limit]) }}
+  {%- if ws | length > limit %}
+
+  <details><summary>Show {{ ws | length - limit }} more</summary>
+  {{ by_year(ws[limit:], ws[limit - 1].year) }}
+
+  </details>
+  {%- endif %}
   {%- endif %}

@@ -8,7 +8,11 @@ sensors refreshed every few hours.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
+from homeassistant.components import panel_custom
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant
@@ -20,10 +24,24 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
 from .api import BtwbAuthError, BtwbClient, BtwbError
-from .const import DOMAIN, SYNC_TIME
+from .const import (
+    CARD_FILE,
+    DATA_ICONS,
+    DOMAIN,
+    FRONTEND_DIR,
+    ICONS_FILE,
+    ICONS_URL,
+    PANEL_FILE,
+    PANEL_ICON,
+    PANEL_PATH,
+    PANEL_TITLE,
+    STATIC_URL,
+    SYNC_TIME,
+)
 from .coordinator import BtwbData, FitnessCoordinator, HistoryCoordinator
 from .services import async_register_services
 from .store import HistoryStore
+from .websocket import async_register_websocket
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.CALENDAR, Platform.SENSOR]
@@ -36,6 +54,43 @@ type BtwbConfigEntry = ConfigEntry[BtwbData]
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     # Actions are registered once for the integration, not per account.
     async_register_services(hass)
+
+    async_register_websocket(hass)
+
+    # frontend/ holds the dashboard card and the sidebar panel; the card is
+    # loaded on every page, the panel when it's opened. The type icon set is
+    # loaded too if the user has made one (see README). File times in the
+    # URLs make browsers fetch them again after a change.
+    frontend = Path(__file__).parent / FRONTEND_DIR
+    icons = Path(hass.config.path(ICONS_FILE))
+
+    def _mtimes() -> tuple[int, int, int | None]:
+        return (
+            int((frontend / CARD_FILE).stat().st_mtime),
+            int((frontend / PANEL_FILE).stat().st_mtime),
+            int(icons.stat().st_mtime) if icons.is_file() else None,
+        )
+
+    card_v, panel_v, icons_v = await hass.async_add_executor_job(_mtimes)
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(STATIC_URL, str(frontend), cache_headers=False)]
+    )
+    add_extra_js_url(hass, f"{STATIC_URL}/{CARD_FILE}?v={card_v}")
+    if icons_v is not None:
+        add_extra_js_url(hass, f"{ICONS_URL}?v={icons_v}")
+        hass.data[DATA_ICONS] = True
+        _LOGGER.debug("Loaded the BTWB type icons from %s", icons)
+
+    # The BTWB sidebar panel, for every user.
+    await panel_custom.async_register_panel(
+        hass,
+        frontend_url_path=PANEL_PATH,
+        webcomponent_name="btwb-panel",
+        sidebar_title=PANEL_TITLE,
+        sidebar_icon=PANEL_ICON,
+        module_url=f"{STATIC_URL}/{PANEL_FILE}?v={panel_v}",
+        require_admin=False,
+    )
     return True
 
 

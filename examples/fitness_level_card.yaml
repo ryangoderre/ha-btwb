@@ -1,0 +1,93 @@
+# Fitness Level dashboard card.
+# - Gauge (red to violet through the level bands), with the level and its type
+#   icon side by side, the type and how far to the next one
+# - Progress to the next type, and the recent change
+# - Categories ranked strongest first, with type and change
+# - A warning when a result stops counting in the next 30 days
+# - The overall level over time
+# Icons: the btwb icon set (btwb:fox ... btwb:dragon) from
+# /config/www/btwb/btwb-icons.js, made with scripts/make_level_icons.py and
+# loaded by the integration; see the README.
+# Dashboard → ⋮ → Edit dashboard → Add card → Manual, then paste this.
+type: vertical-stack
+cards:
+  # Gauge through the level bands (red to violet), with the level and its type
+  # icon side by side underneath. This card comes with the integration;
+  # options: name (or false), icon: false, colors (10 colours, 0-9 ... 90+).
+  - type: custom:btwb-level-card
+    entity: sensor.btwb_fitness_level
+  - type: markdown
+    content: |
+      {%- set types = ['Fox', 'Wolf', 'Cheetah', 'Tiger', 'Lion', 'Grizzly', 'Griffin', 'Phoenix', 'Dragon'] %}
+      {#- Icons from the btwb icon set, drawn in the theme's text colour. #}
+      {%- macro icon(t) -%}<ha-icon icon="btwb:{{ t | lower }}"></ha-icon>{%- endmacro %}
+      {%- macro change(c) -%}
+        {%- if c is none -%}–
+        {%- elif c > 0 -%}<font color="#43a047">▲ {{ c }}</font>
+        {%- elif c < 0 -%}<font color="#e53935">▼ {{ -c }}</font>
+        {%- else -%}<font color="#9e9e9e">0</font>
+        {%- endif -%}
+      {%- endmacro %}
+      {%- macro next_type(level) -%}
+        {%- if level >= 90 -%}Top of the scale 🏆
+        {%- else -%}{{ (level // 10 + 1) * 10 - level }} levels to {{ types[level // 10] }}
+        {%- endif -%}
+      {%- endmacro %}
+      {%- set overall = 'sensor.btwb_fitness_level' %}
+      {%- set level = states(overall) | int(-1) %}
+      {%- if level >= 0 %}
+      {%- set t = state_attr(overall, 'type') %}
+      {%- set into = level % 10 if level < 90 else 10 %}
+      <center>
+      {%- if t and level < 90 %}
+      {{ icon(t) }} {{ '▰' * into }}{{ '▱' * (10 - into) }} {{ icon(types[level // 10]) }}<br>
+      {%- endif %}
+      {{ change(state_attr(overall, 'change')) }} in the last {{ state_attr(overall, 'change_period') or '–' }} · confidence {{ state_attr(overall, 'confidence') or '–' }}
+      </center>
+      {%- endif %}
+
+      {%- set ns = namespace(rows=[]) %}
+      {%- for name, e in [
+        ('Power Lifts', 'sensor.btwb_power_lifts_level'),
+        ('Olympic Lifts', 'sensor.btwb_olympic_lifts_level'),
+        ('Speed', 'sensor.btwb_speed_level'),
+        ('Endurance', 'sensor.btwb_endurance_level'),
+        ('Bodyweight Metcon', 'sensor.btwb_bodyweight_metcon_level'),
+        ('Heavy Metcon', 'sensor.btwb_heavy_metcon_level'),
+        ('Light Metcon', 'sensor.btwb_light_metcon_level'),
+        ('Long Metcon', 'sensor.btwb_long_metcon_level'),
+      ] %}
+      {%- set ns.rows = ns.rows + [{'name': name, 'e': e, 'level': states(e) | int(-1)}] %}
+      {%- endfor %}
+
+      | | Category | Level | Change |
+      |:-:|:--|--:|--:|
+      {%- for r in ns.rows | sort(attribute='level', reverse=true) %}
+      {%- set t = state_attr(r.e, 'type') %}
+      | {{ icon(t) if t else '·' }} | **{{ r.name }}**<br><small>{{ (t ~ ' · ' ~ next_type(r.level)) if t else ('–' if r.level < 0 else next_type(r.level)) }}</small> | {{ r.level if r.level >= 0 else '–' }} | {{ change(state_attr(r.e, 'change')) }} |
+      {%- endfor %}
+
+      {%- set today = now().date() %}
+      {%- set expiring = expand(integration_entities('btwb'))
+        | selectattr('attributes.expires', 'string')
+        | rejectattr('attributes.expired')
+        | selectattr('attributes.expires', 'ge', today.isoformat())
+        | selectattr('attributes.expires', 'le', (today + timedelta(days=30)).isoformat())
+        | sort(attribute='attributes.expires') | list %}
+      {%- if expiring %}
+
+      <ha-alert alert-type="warning" title="Re-test soon">
+      {%- for s in expiring %}
+      {%- set days = (strptime(s.attributes.expires, '%Y-%m-%d').date() - today).days %}
+      <b>{{ s.name | replace('BTWB ', '') }}</b> ({{ s.attributes.category }}) stops counting {{ 'today' if days == 0 else 'tomorrow' if days == 1 else 'in ' ~ days ~ ' days' }}<br>
+      {%- endfor %}
+      </ha-alert>
+      {%- endif %}
+
+      <small>Levels updated {{ state_attr(overall, 'last_updated') or '–' }}</small>
+  - type: history-graph
+    title: Level history
+    hours_to_show: 720
+    entities:
+      - entity: sensor.btwb_fitness_level
+        name: Overall

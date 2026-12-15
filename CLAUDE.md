@@ -32,6 +32,7 @@ The site is Rails + Turbo + Stimulus, server-rendered. JSON requests return 406.
   - Confidence is only an image: `confidence_level_small_<1|2|3>.png` = Low / Medium / High (matches the chart's `confidence` field).
   - "Levels last updated : <date>" in `.fitness-levels__report-date`.
   - History chart JSON in `data-series` of `.fitness-level-line-chart` (~7 points; not used — sensors build long-term stats themselves).
+  - The level "type" (Grizzly etc.) is **not** in the HTML: it's the chart's Highcharts `plotBands` in `/assets/application.js` — 0–9 none, then Fox, Wolf, Cheetah, Tiger, Lion, Grizzly, Griffin, Phoenix, Dragon per 10 levels. 0–9 is our own **Rabbit** (icon drawn for this project, path in `scripts/make_level_icons.py`, so it can be committed). Derived in `fitness.level_type`; used for overall and categories. Icons for the card are cut from the user's picture of BTWB's type chart by `scripts/make_level_icons.py` (potrace → `btwb-icons.js` icon set `btwb:<type>` + `-white`/`-black` SVGs) into `/config/www/btwb/`; `__init__.async_setup` loads the icon set via `add_extra_js_url` when the file exists. Don't use `prefers-color-scheme` in `<img>` SVGs: HA sets `meta[name=color-scheme]` late, so icons came out mixed black/white — BTWB artwork, never commit them.
 - Category pages: `/analyze/members/<id>/fitness_level/<slug>`
   - Slugs: `powerlifts`, `olympiclifts`, `speed`, `endurance`, `body_weight_metcon`, `heavy_metcon`, `light_metcon`, `long_metcon`
   - Result cards: `.fitness-levels__category-levels .fl-category-level` (the "Update your scores" list below is `.fl-workout`, ignored). Two layouts:
@@ -77,7 +78,9 @@ Columns: `Date, Formatted Result, Result, Performed, Workout, Description, Notes
 ### Entities
 - `calendar.btwb_workouts` — each result is an all-day event (title = workout name, description = score, Rx, workout description, notes). Serve from the store in `async_get_events` for the requested range.
 - `sensor.btwb_on_this_day` — state = count of past results on today's MM-DD; attribute `workouts` = list of `{year, name, score, performed, notes}` (newest first). Refresh at local midnight. Exclude the attribute from the recorder (`_unrecorded_attributes`).
-- `sensor.btwb_fitness_level` + one sensor per category (state_class `measurement` for long-term stats). Attributes: confidence, change, last updated.
+- `sensor.btwb_fitness_level` + one sensor per category (state_class `measurement` for long-term stats). Attributes: type, confidence, change, last updated.
+- `custom:btwb-level-card` — vanilla JS (no Lit/imports) in `frontend/btwb-level-card.js`, served at `/btwb_static/` and loaded with `add_extra_js_url` in `async_setup` (manifest depends on `frontend`, `http`). Exists because the built-in gauge can only show text in its centre, not an icon.
+- `sensor.btwb_fitness_type` + `sensor.btwb_<category>_type` — enum sensors with the level's animal (derived, no extra requests).
 - Per-result sensors from category cards (e.g. `sensor.btwb_back_squat`): state = level; attributes = score/weight, date set, source workout, expiration date.
 - Optional later: next-expiring-result sensor for re-test reminders; morning "on this day" notification.
 
@@ -93,5 +96,16 @@ Columns: `Date, Formatted Result, Result, Performed, Workout, Description, Notes
 3. **Calendar + on-this-day sensor** + example Markdown dashboard card (`examples/`), plus the daily incremental sync (pulled forward from phase 5): startup + daily at `SYNC_TIME`, manual via `homeassistant.update_entity`.
 4. **Fitness Level sensors** — overview + 8 categories + per-result cards; snapshot kept in the store, refreshed every `FITNESS_INTERVAL` (12 h; levels only change with new or expiring results).
 5. **Sync polish** — weekly re-scan, `btwb.full_resync` action (background, persistent notification when done), diagnostics (credentials and title redacted, counts only). Reauth flow was done in phase 1.
+6. **BTWB sidebar panel** — a "BTWB" sidebar entry for every user (not admin-only; the data isn't sensitive) with three tabs:
+   - **Fitness Level**: the level card for overall + each category, and every result card with its level, score, date and expiry (what to re-test, and when).
+   - **On this day**: like the card, but any date (‹ › and a date picker).
+   - **Search**: text over workout name, description and notes (all words must match), filters for date range and Rx'd/scaled, newest first, paged, linking to the session on BTWB.
+   Served from the integration (`frontend/btwb-panel.js`, vanilla JS like the card) and registered with `panel_custom`; data comes over websocket commands (`btwb/…`) from the local store, so it makes **no** BTWB requests. In-memory search is fast enough at this size; no SQLite. The dashboard cards stay for dashboards.
+7. **Records + drill-down** — personal bests per movement and per repeated workout (`records.py`, pure; computed locally from stored results, no BTWB requests):
+   - **Scores** read from the formatted result: load (heaviest set; the part after `|` when the head is total volume or "Completed"), time (lower is better), reps, rounds (+ partial), distance/calories. "Completed"/empty can't be ranked (~12%).
+   - **Grouping:** lifts by movement (part before " : ", e.g. all "Front Squat : …" rep schemes together) when any of its results is a load; everything else by exact workout name. ~2% truncated names ("…") may split a group.
+   - **Bests:** a group's main score kind is its most common one; best = Rx'd (or no Rx flag) results of that kind, best scaled separately. Lifts also get the heaviest set per rep count (from "1x3", "5-5-5", "1 Rep Max"). PR = better than every earlier attempt. Bests can differ from BTWB's own PR markers.
+   - **Panel:** a **Records** tab (every lift, and every workout done 2+ times, with best/date/attempts, filterable) and a detail page opened by clicking any workout name in the panel (best, best scaled, rep bests, chart over time, all attempts with PRs marked). Names keep a small ↗ link to BTWB.
+   - Verified Dec 2026: heaviest Front Squat = 315 lbs on 2025-10-10 ("Front Squat : 1 Rep Max"), 62 Front Squat results.
 
 Be polite to btwb.com: throttle requests, set a clear User-Agent, cache, and never scrape more than needed.

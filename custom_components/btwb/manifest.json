@@ -3,6 +3,7 @@
   "name": "Beyond the Whiteboard",
   "codeowners": ["@ryangoderre"],
   "config_flow": true,
+  "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
   "documentation": "https://github.com/ryangoderre/ha-btwb",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/ryangoderre/ha-btwb/issues",

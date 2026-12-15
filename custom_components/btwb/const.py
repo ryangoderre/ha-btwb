@@ -40,3 +40,20 @@ FITNESS_CATEGORIES = {
 
 STORAGE_VERSION = 1
 SAVE_DELAY = 10  # seconds; batches the many small writes during a backfill
+
+# frontend/ (the custom:btwb-level-card card and the sidebar panel) is served
+# by the integration at STATIC_URL.
+STATIC_URL = "/btwb_static"
+FRONTEND_DIR = "frontend"
+CARD_FILE = "btwb-level-card.js"
+PANEL_FILE = "btwb-panel.js"
+PANEL_PATH = "btwb"  # the panel's URL: /btwb
+PANEL_TITLE = "BTWB"
+PANEL_ICON = "mdi:weight-lifter"
+
+# Optional icon set for the Fitness Level types (btwb:fox ... btwb:dragon),
+# made locally by scripts/make_level_icons.py from BTWB's artwork. Loaded into
+# the frontend when present; never shipped with the integration.
+ICONS_FILE = "www/btwb/btwb-icons.js"
+ICONS_URL = "/local/btwb/btwb-icons.js"
+DATA_ICONS = f"{DOMAIN}_icons"

@@ -28,6 +28,13 @@ from .parser import DATE_FORMAT, _split_result
 
 CONFIDENCE = {"1": "Low", "2": "Medium", "3": "High"}
 
+# Levels 0-9, 10-19, ... 90-99. BTWB leaves 0-9 blank; "Rabbit" is this
+# integration's own name for it (with its own icon), so every level has a type.
+LEVEL_TYPES = (
+    "Rabbit", "Fox", "Wolf", "Cheetah", "Tiger", "Lion",
+    "Grizzly", "Griffin", "Phoenix", "Dragon",
+)
+
 _CONFIDENCE_RE = re.compile(r"confidence_level_small_(\d)")
 _CATEGORY_HREF_RE = re.compile(r"/fitness_level/([a-z_]+)")
 _SESSION_HREF_RE = re.compile(r"/workout_sessions/(\d+)")
@@ -74,6 +81,18 @@ def _change(el: Tag | None) -> tuple[int | None, str | None]:
     if amount is None:
         return None, period
     return (-amount if kind == "negative" else amount), period
+
+
+def level_type(level: int | None) -> str | None:
+    """The animal for a level: one per 10 levels (Rabbit below 10, our own).
+
+    Not in the page data: Fox to Dragon are the labelled bands behind BTWB's
+    Fitness Level chart (Highcharts ``plotBands`` in btwb.com's
+    application.js, Dec 2026), where 0-9 has no label.
+    """
+    if level is None or level < 0:
+        return None
+    return LEVEL_TYPES[min(level // 10, len(LEVEL_TYPES) - 1)]
 
 
 def expires_on(day: str) -> str:

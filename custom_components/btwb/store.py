@@ -9,6 +9,8 @@ from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, SAVE_DELAY, STORAGE_VERSION
 from .display import index_by_date
+from .records import Records
+from .search import search_text
 
 
 class HistoryStore:
@@ -22,6 +24,8 @@ class HistoryStore:
         # e.g. backfill_complete, backfill_next_page, last_full_sync, last_sync
         self.meta: dict[str, Any] = {}
         self._by_date: dict[str, list[dict[str, Any]]] | None = None
+        self._texts: dict[str, str] | None = None
+        self._records: Records | None = None
         # Latest Fitness Level snapshot, so sensors have values right after a
         # restart without re-fetching 9 pages.
         self.fitness: dict[str, Any] | None = None
@@ -31,7 +35,27 @@ class HistoryStore:
             self.results = data.get("results", {})
             self.meta = data.get("meta", {})
             self.fitness = data.get("fitness")
+        self._changed()
+
+    def _changed(self) -> None:
+        """Drop the lookups built from the results; they're rebuilt on use."""
         self._by_date = None
+        self._texts = None
+        self._records = None
+
+    @property
+    def search_texts(self) -> dict[str, str]:
+        """Session ID -> normalized text the panel's search looks in."""
+        if self._texts is None:
+            self._texts = {sid: search_text(r) for sid, r in self.results.items()}
+        return self._texts
+
+    @property
+    def records(self) -> Records:
+        """Results grouped by lift / workout with their bests (for the panel)."""
+        if self._records is None:
+            self._records = Records(self.results.values())
+        return self._records
 
     @property
     def by_date(self) -> dict[str, list[dict[str, Any]]]:
@@ -56,7 +80,7 @@ class HistoryStore:
                 changed += 1
             self.results[result["id"]] = result
         if new or changed:
-            self._by_date = None
+            self._changed()
             self._schedule_save()
         return new, changed
 
@@ -64,7 +88,7 @@ class HistoryStore:
         """Remove results by session ID. Returns how many were removed."""
         removed = sum(self.results.pop(i, None) is not None for i in ids)
         if removed:
-            self._by_date = None
+            self._changed()
             self._schedule_save()
         return removed
 

@@ -75,3 +75,16 @@ def test_expired_card():
 
 def test_only_result_cards_not_the_update_list():
     assert len(fitness.parse_category(CATEGORY)) == 4
+
+
+@pytest.mark.parametrize(
+    ("level", "expected"),
+    [
+        (None, None), (-1, None), (0, "Rabbit"), (9, "Rabbit"),
+        (10, "Fox"), (19, "Fox"), (20, "Wolf"), (34, "Cheetah"), (40, "Tiger"),
+        (59, "Lion"), (60, "Grizzly"), (76, "Griffin"), (80, "Phoenix"),
+        (99, "Dragon"), (120, "Dragon"),
+    ],
+)
+def test_level_type(level, expected):
+    assert fitness.level_type(level) == expected

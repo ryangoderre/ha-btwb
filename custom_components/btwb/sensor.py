@@ -2,17 +2,22 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity, SensorStateClass
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util, slugify
 
 from . import BtwbConfigEntry
-from .const import FITNESS_CATEGORIES
+from .const import DATA_ICONS, FITNESS_CATEGORIES
 from .coordinator import FitnessCoordinator, HistoryCoordinator
 from .display import on_this_day, session_url
 from .entity import BtwbEntity
+from .fitness import LEVEL_TYPES, level_type
 
 
 class OnThisDaySensor(BtwbEntity[HistoryCoordinator], SensorEntity):
@@ -48,21 +53,21 @@ class OnThisDaySensor(BtwbEntity[HistoryCoordinator], SensorEntity):
         }
 
 
-class FitnessLevelSensor(BtwbEntity[FitnessCoordinator], SensorEntity):
-    """The overall Fitness Level (slug None) or one category's level."""
+class _FitnessBlockSensor(BtwbEntity[FitnessCoordinator], SensorEntity):
+    """One block of the Fitness Level overview: overall (slug None) or a category."""
 
-    _attr_icon = "mdi:arm-flex"
-    _attr_state_class = SensorStateClass.MEASUREMENT  # long-term statistics
+    _kind: str  # "level" or "type"
 
     def __init__(
         self, coordinator: FitnessCoordinator, entry: ConfigEntry, slug: str | None
     ) -> None:
-        super().__init__(
-            coordinator, entry, "fitness_level" if slug is None else f"fitness_level_{slug}"
-        )
+        key = f"fitness_{self._kind}"
+        super().__init__(coordinator, entry, key if slug is None else f"{key}_{slug}")
         self._slug = slug
         self._attr_name = (
-            "Fitness level" if slug is None else f"{FITNESS_CATEGORIES[slug]} level"
+            f"Fitness {self._kind}"
+            if slug is None
+            else f"{FITNESS_CATEGORIES[slug]} {self._kind}"
         )
 
     @property
@@ -73,12 +78,24 @@ class FitnessLevelSensor(BtwbEntity[FitnessCoordinator], SensorEntity):
         return data["categories"].get(self._slug)
 
     @property
+    def _level(self) -> int | None:
+        return self._block["level"] if self._block else None
+
+    @property
     def available(self) -> bool:
         return super().available and self._block is not None
 
+
+class FitnessLevelSensor(_FitnessBlockSensor):
+    """The overall Fitness Level or one category's level."""
+
+    _kind = "level"
+    _attr_icon = "mdi:arm-flex"
+    _attr_state_class = SensorStateClass.MEASUREMENT  # long-term statistics
+
     @property
     def native_value(self) -> int | None:
-        return self._block["level"] if self._block else None
+        return self._level
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -86,6 +103,7 @@ class FitnessLevelSensor(BtwbEntity[FitnessCoordinator], SensorEntity):
         if not block:
             return {}
         attrs = {
+            "type": level_type(self._level),
             "confidence": block.get("confidence"),
             "change": block.get("change"),
             "change_period": block.get("change_period"),
@@ -97,6 +115,30 @@ class FitnessLevelSensor(BtwbEntity[FitnessCoordinator], SensorEntity):
             # When the next result stops counting: re-test before then.
             attrs["next_expiry"] = min((r["expires"] for r in current if r["expires"]), default=None)
         return attrs
+
+
+class FitnessTypeSensor(_FitnessBlockSensor):
+    """The animal BTWB shows for a level (Fox ... Dragon), derived from the level."""
+
+    _kind = "type"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(LEVEL_TYPES)
+
+    @property
+    def native_value(self) -> str | None:
+        return level_type(self._level)  # unknown only without a level
+
+    @property
+    def icon(self) -> str:
+        # btwb:grizzly etc. when the user has made the icon set (see README).
+        kind = level_type(self._level)
+        if kind and self.hass.data.get(DATA_ICONS):
+            return f"btwb:{kind.lower()}"
+        return "mdi:paw"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"level": self._level} if self._block else {}
 
 
 class FitnessResultSensor(BtwbEntity[FitnessCoordinator], SensorEntity):
@@ -168,8 +210,11 @@ async def async_setup_entry(
     async_add_entities(
         [
             OnThisDaySensor(history, entry),
-            FitnessLevelSensor(fitness, entry, None),
-            *(FitnessLevelSensor(fitness, entry, slug) for slug in FITNESS_CATEGORIES),
+            *(
+                cls(fitness, entry, slug)
+                for cls in (FitnessLevelSensor, FitnessTypeSensor)
+                for slug in (None, *FITNESS_CATEGORIES)
+            ),
         ]
     )
 
