@@ -52,7 +52,7 @@ The site is Rails + Turbo + Stimulus, server-rendered. JSON requests return 406.
     - Last `|` part of the result is the Rx flag: `Rx'd` or `Not Rx'd` (scaled).
     - A change vs. the previous attempt is a sibling `span.improved` / `span.worsened` (e.g. `1 min 32.5 secs`).
   - Pagination: a "Load next 15 workout posts" link to `?page=N+1`; the last page has none, pages past the end are empty.
-  - Order is posting order, not workout date (old imported results are out of date order) — key by session ID only.
+  - Sorted by **workout date, newest first** (verified on 5 pages across the range); session IDs are *not* in order, so key by session ID but never infer order from it. A result logged today for an old date lands deep in the list.
   - Description: `.workout-description` (movements, loads, rep scheme)
   - Athlete notes: `.feed_item_info > i` (plain text, multi-line)
 - Session detail `/workout_sessions/<id>` has per-set loads, per-set levels, overall Workout Level, Rx flag (not needed for phase 1).
@@ -70,8 +70,8 @@ Columns: `Date, Formatted Result, Result, Performed, Workout, Description, Notes
 - **Storage:** integration's own `Store` (JSON in `.storage/`), keyed by BTWB session ID. ~6k results ≈ 1–3 MB — fine. Keep the full list in memory, index by `MM-DD` for on-this-day. Save only when data changes, with `async_delay_save`. Switch to SQLite only if search/filter features are added later.
 - **Never put the full history in entity attributes** (recorder 16 KB attribute limit, websocket bloat).
 - **Backfill:** on first setup, page through all list pages with ≥1 s between requests (~8 min in practice; resumable via `meta.backfill_next_page`). Validated Dec 2026 with `scripts/compare_csv.py`: every date matches the user's CSV (2,834 rows; the store had 1 newer result).
-- **Daily sync:** fetch page 1; keep paging while results are unseen session IDs.
-- **Edits/deletes:** weekly re-scan of the first few pages; `btwb.full_resync` service for everything.
+- **Daily sync:** fetch page 1; go on only while a whole page is unseen. Back-dated results older than page 1 (~2 weeks) are missed until a re-scan or full resync.
+- **Edits/deletes:** every `RESCAN_DAYS` (7) the daily sync re-scans `RESCAN_PAGES` (4, ~2 months) instead; `btwb.full_resync` re-reads everything. Deleted = stored before the scan, not seen, and dated after the oldest date the scan reached (`parser.deleted_ids`). Deletions are skipped if the scan read nothing, any result was unreadable, or it would remove > 2% (min 10) — a BTWB glitch must never wipe the local history.
 - **Fitness Level refresh:** a few times a day (9 page loads).
 
 ### Entities
@@ -91,7 +91,7 @@ Columns: `Date, Formatted Result, Result, Performed, Workout, Description, Notes
 1. **Skeleton + config flow** — `manifest.json` (requirements: `beautifulsoup4`), `const.py`, `config_flow.py` (email + password, validates real login, unique_id = member ID), `api.py` (login/CSRF/session, member ID discovery), strings/translations. Goal: "Beyond the Whiteboard" can be added in the test HA.
 2. **Scraper + store + backfill** — list-page parser, `store.py`, backfill with throttling, count check vs CSV.
 3. **Calendar + on-this-day sensor** + example Markdown dashboard card (`examples/`), plus the daily incremental sync (pulled forward from phase 5): startup + daily at `SYNC_TIME`, manual via `homeassistant.update_entity`.
-4. **Fitness Level sensors** — overview + 8 categories + per-result cards; snapshot kept in the store, refreshed every `FITNESS_INTERVAL` (6 h).
-5. **Sync polish** — weekly re-scan, `full_resync` service, diagnostics (reauth flow already done in phase 1).
+4. **Fitness Level sensors** — overview + 8 categories + per-result cards; snapshot kept in the store, refreshed every `FITNESS_INTERVAL` (12 h; levels only change with new or expiring results).
+5. **Sync polish** — weekly re-scan, `btwb.full_resync` action (background, persistent notification when done), diagnostics (credentials and title redacted, counts only). Reauth flow was done in phase 1.
 
 Be polite to btwb.com: throttle requests, set a clear User-Agent, cache, and never scrape more than needed.

@@ -66,3 +66,34 @@ def test_last_and_empty_pages():
 
 def test_split_result_without_rx_flag():
     assert parser._split_result("5 rounds | 200 reps") == ("5 rounds | 200 reps", None)
+
+
+def test_unreadable_results_are_counted():
+    # 1005 has an unreadable date; deletions are skipped when this is non-zero.
+    assert parser.parse_history_page(FIXTURE).skipped == 1
+
+
+def _stored(**dates):
+    return {i: {"date": d} for i, d in dates.items()}
+
+
+def test_deleted_ids_partial_scan_only_covers_dates_after_the_oldest_seen():
+    stored = _stored(a="2026-12-10", b="2026-12-01", c="2026-11-20", d="2026-11-20", e="2026-10-01")
+    # Scan saw a and c; it stopped at 2026-11-20, which may continue on the next page.
+    gone = parser.deleted_ids(stored, stored, {"a", "c"}, "2026-11-20", reached_end=False)
+    assert gone == {"b"}
+
+
+def test_deleted_ids_full_scan_covers_everything():
+    stored = _stored(a="2026-12-10", b="2015-01-01")
+    assert parser.deleted_ids(stored, stored, {"a"}, "2026-12-10", reached_end=True) == {"b"}
+
+
+def test_deleted_ids_keeps_results_added_during_the_scan():
+    stored = _stored(a="2026-12-10", new="2026-12-14")
+    assert parser.deleted_ids(stored, {"a"}, {"a"}, "2026-12-10", reached_end=True) == set()
+
+
+def test_deleted_ids_with_nothing_seen():
+    stored = _stored(a="2026-12-10")
+    assert parser.deleted_ids(stored, stored, set(), None, reached_end=False) == set()

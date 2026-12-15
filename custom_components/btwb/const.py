@@ -17,9 +17,15 @@ HISTORY_PATH = "/members/{member_id}/workout_sessions"  # ?page=N, 15 per page
 MAX_HISTORY_PAGES = 2000  # safety stop; ~190 pages as of Dec 2026
 BACKFILL_RETRY = 30 * 60  # seconds before retrying a failed backfill
 SYNC_TIME = (21, 0)  # local (hour, minute) of the daily sync; also runs at startup
+RESCAN_DAYS = 7  # the daily sync becomes a re-scan (edits, deletes) this often
+RESCAN_PAGES = 4  # pages a re-scan reads: ~60 results, about 2 months
+# A re-scan deletes at most this many results at once (2%, or 10 if more),
+# so a glitch that hides results on BTWB can't wipe the local history.
+MAX_DELETES_SHARE = 0.02
+MAX_DELETES_MIN = 10
 
 FITNESS_PATH = "/analyze/members/{member_id}/fitness_level"  # + /<slug>
-FITNESS_INTERVAL = 6 * 60 * 60  # seconds between Fitness Level refreshes (9 pages)
+FITNESS_INTERVAL = 12 * 60 * 60  # seconds between Fitness Level refreshes (9 pages)
 # Category slug -> sensor name ("<name> level").
 FITNESS_CATEGORIES = {
     "powerlifts": "Power Lifts",

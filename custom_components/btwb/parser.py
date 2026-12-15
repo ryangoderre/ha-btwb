@@ -12,9 +12,14 @@ Each result is an ``li.workout_session`` whose title looks like::
 
 so the workout name and the result are separate links; no need to split the
 text on " : " (workout names contain it too).
+
+The list is sorted by workout date, newest first (session IDs are not in
+order), so a scan of pages 1..N covers every result dated after the oldest
+date it reached.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 import logging
@@ -37,6 +42,7 @@ _NEXT_HREF_RE = re.compile(r"workout_sessions\?page=(\d+)")
 class HistoryPage:
     results: list[dict[str, Any]] = field(default_factory=list)
     next_page: int | None = None  # from the "Load next 15" link; None on the last page
+    skipped: int = 0  # results that couldn't be parsed
 
 
 def _multiline(el: Tag | None) -> str:
@@ -101,8 +107,32 @@ def parse_history_page(html: str) -> HistoryPage:
     for li in soup.select("li.workout_session"):
         if (result := parse_result(li)) is not None:
             page.results.append(result)
+        else:
+            page.skipped += 1
     for link in soup.find_all("a", href=_NEXT_HREF_RE):
         if "next" in link.get_text().lower():
             page.next_page = int(_NEXT_HREF_RE.search(link["href"]).group(1))
             break
     return page
+
+
+def deleted_ids(
+    stored: Mapping[str, Mapping[str, Any]],
+    known_before: Iterable[str],
+    seen: set[str],
+    oldest_seen: str | None,
+    reached_end: bool,
+) -> set[str]:
+    """Stored results a re-scan shows were deleted on BTWB.
+
+    Only results that were stored before the scan started count (anything
+    added meanwhile, e.g. by a sync, stays). A scan that reached the last page
+    covers everything; one that stopped early covers only dates *after* the
+    oldest it saw (that day may continue on the next page).
+    """
+    candidates = {i for i in known_before if i in stored and i not in seen}
+    if reached_end:
+        return candidates
+    if oldest_seen is None:
+        return set()
+    return {i for i in candidates if stored[i]["date"] > oldest_seen}

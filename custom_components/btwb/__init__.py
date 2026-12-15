@@ -13,19 +13,30 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.typing import ConfigType
 
 from .api import BtwbAuthError, BtwbClient, BtwbError
-from .const import SYNC_TIME
+from .const import DOMAIN, SYNC_TIME
 from .coordinator import BtwbData, FitnessCoordinator, HistoryCoordinator
+from .services import async_register_services
 from .store import HistoryStore
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.CALENDAR, Platform.SENSOR]
 
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
 type BtwbConfigEntry = ConfigEntry[BtwbData]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    # Actions are registered once for the integration, not per account.
+    async_register_services(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: BtwbConfigEntry) -> bool:

@@ -1,8 +1,10 @@
 """Keep local data current from BTWB and tell entities when it changes.
 
 HistoryCoordinator: entities read the store directly (it is local); a refresh
-is the incremental sync. Runs at startup, daily at SYNC_TIME, and on
-``homeassistant.update_entity`` for the calendar or "on this day" sensor.
+is the incremental sync, or every RESCAN_DAYS a re-scan of the first
+RESCAN_PAGES pages that also picks up edits and deletions. Runs at startup,
+daily at SYNC_TIME, and on ``homeassistant.update_entity`` for the calendar
+or "on this day" sensor. ``btwb.full_resync`` re-reads everything.
 
 FitnessCoordinator: fetches the Fitness Level overview + 8 category pages
 every FITNESS_INTERVAL and keeps the snapshot in the store, so a restart shows
@@ -18,9 +20,10 @@ from datetime import datetime, timedelta
 import logging
 from typing import Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, ServiceValidationError
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
@@ -32,9 +35,11 @@ from .const import (
     FITNESS_CATEGORIES,
     FITNESS_INTERVAL,
     FITNESS_PATH,
+    RESCAN_DAYS,
+    RESCAN_PAGES,
 )
 from .fitness import parse_category, parse_overview
-from .history import async_backfill, async_sync_recent
+from .history import async_backfill, async_rescan, async_sync_recent
 from .store import HistoryStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -64,12 +69,25 @@ class HistoryCoordinator(DataUpdateCoordinator[None]):
         )
         self.client = client
         self.store = store
+        self.full_resync_running = False
+
+    @property
+    def rescan_due(self) -> bool:
+        last = self.store.meta.get("last_rescan") or self.store.meta.get("last_full_sync")
+        if not last:
+            return True
+        return dt_util.utcnow() - datetime.fromisoformat(last) >= timedelta(days=RESCAN_DAYS)
 
     async def _async_update_data(self) -> None:
         if not self.store.meta.get("backfill_complete"):
             return  # the backfill is still fetching everything
         try:
-            await async_sync_recent(self.hass, self.client, self.store)
+            if self.rescan_due:
+                await async_rescan(self.hass, self.client, self.store, RESCAN_PAGES)
+                now = dt_util.utcnow().isoformat()
+                self.store.async_set_meta(last_rescan=now, last_sync=now)
+            else:
+                await async_sync_recent(self.hass, self.client, self.store)
         except BtwbAuthError as err:
             raise ConfigEntryAuthFailed("BTWB rejected the email or password") from err
         except BtwbError as err:
@@ -106,6 +124,47 @@ class HistoryCoordinator(DataUpdateCoordinator[None]):
         self.async_update_listeners()
         # Pick up anything logged on page 1 while the backfill was paging.
         await self.async_refresh()
+
+    @callback
+    def async_start_full_resync(self) -> None:
+        """Re-read every page in the background (btwb.full_resync)."""
+        if not self.store.meta.get("backfill_complete"):
+            raise ServiceValidationError(
+                "The first download of the BTWB history is still running"
+            )
+        if self.full_resync_running:
+            raise ServiceValidationError("A BTWB full resync is already running")
+        self.full_resync_running = True
+        self.config_entry.async_create_background_task(
+            self.hass, self._async_full_resync(), "btwb full resync"
+        )
+
+    async def _async_full_resync(self) -> None:
+        notification_id = f"{DOMAIN}_full_resync_{self.config_entry.entry_id}"
+        title = "BTWB full resync"
+        _LOGGER.info("BTWB full resync started")
+        try:
+            stats = await async_rescan(self.hass, self.client, self.store, None)
+        except BtwbAuthError:
+            self.config_entry.async_start_reauth(self.hass)
+            message = "Stopped: BTWB rejected the saved password. Sign in again, then retry."
+        except BtwbError as err:
+            message = f"Stopped: {err}. Nothing was deleted; try again later."
+        else:
+            now = dt_util.utcnow().isoformat()
+            self.store.async_set_meta(last_full_sync=now, last_rescan=now, last_sync=now)
+            await self.store.async_save()
+            self.async_update_listeners()
+            message = (
+                f"Read {stats['pages']} pages: {len(self.store.results)} results stored "
+                f"({stats['new']} new, {stats['changed']} changed, "
+                f"{stats['removed']} removed)."
+            )
+        finally:
+            self.full_resync_running = False
+        persistent_notification.async_create(
+            self.hass, message, title=title, notification_id=notification_id
+        )
 
 
 async def async_fetch_fitness(hass: HomeAssistant, client: BtwbClient) -> dict[str, Any]:

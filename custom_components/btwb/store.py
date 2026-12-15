@@ -60,6 +60,14 @@ class HistoryStore:
             self._schedule_save()
         return new, changed
 
+    def async_delete(self, ids: set[str]) -> int:
+        """Remove results by session ID. Returns how many were removed."""
+        removed = sum(self.results.pop(i, None) is not None for i in ids)
+        if removed:
+            self._by_date = None
+            self._schedule_save()
+        return removed
+
     def async_set_fitness(self, snapshot: dict[str, Any]) -> None:
         self.fitness = snapshot
         self._schedule_save()

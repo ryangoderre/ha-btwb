@@ -1,0 +1,13 @@
+full_resync:
+  name: Full resync
+  description: >-
+    Re-read your whole BTWB workout history (about 8 minutes) to pick up old
+    results you edited, deleted or logged for a past date. Runs in the
+    background; a notification says when it's done.
+  fields:
+    config_entry_id:
+      name: Account
+      description: Only this BTWB account (default all).
+      selector:
+        config_entry:
+          integration: btwb
