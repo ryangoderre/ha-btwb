@@ -20,6 +20,15 @@ run the `homeassistant.update_entity` action on any BTWB entity.
 | --- | --- |
 | `calendar.btwb_workouts` | Every result as an all-day event: score, Rx'd or scaled, the workout and your notes. |
 | `sensor.btwb_on_this_day` | How many results you logged on today's date in past years. The `workouts` attribute lists them, newest first. |
+| `sensor.btwb_fitness_level` | Your overall Fitness Level, with confidence and recent change. |
+| `sensor.btwb_<category>_level` | One per category (Power Lifts, Olympic Lifts, Speed, Endurance and the four metcon types). `next_expiry` is when the next result stops counting. |
+| `sensor.btwb_<result>` | One per result that feeds a category, e.g. `sensor.btwb_back_squat`: state is its level; attributes have the score, date, source workout and `expires`. |
+
+Fitness Level is refreshed every 6 hours. Results count toward it for one year;
+after that BTWB marks them expired and the sensor's state becomes unknown. When
+a new result replaces one in a category, a sensor for it is added automatically
+and the old one becomes unavailable (delete it under Settings → Entities if you
+like).
 
 Results logged on Feb 29 show on Feb 28 in non-leap years.
 

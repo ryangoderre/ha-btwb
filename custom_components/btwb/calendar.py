@@ -9,6 +9,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import BtwbConfigEntry
+from .coordinator import HistoryCoordinator
 from .display import event_description
 from .entity import BtwbEntity
 
@@ -26,7 +27,7 @@ def _event(r: dict[str, Any]) -> CalendarEvent:
     )
 
 
-class BtwbWorkoutsCalendar(BtwbEntity, CalendarEntity):
+class BtwbWorkoutsCalendar(BtwbEntity[HistoryCoordinator], CalendarEntity):
     """Every logged result as an all-day event, served from local storage."""
 
     _attr_name = "Workouts"
@@ -64,4 +65,4 @@ async def async_setup_entry(
     entry: BtwbConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    async_add_entities([BtwbWorkoutsCalendar(entry.runtime_data, entry)])
+    async_add_entities([BtwbWorkoutsCalendar(entry.runtime_data.history, entry)])

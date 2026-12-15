@@ -1,28 +1,54 @@
-"""Keeps the stored history current and tells entities when it changes.
+"""Keep local data current from BTWB and tell entities when it changes.
 
-Entities read the store directly (it is local); the coordinator's refresh is
-the incremental sync from BTWB. It runs at startup, daily at SYNC_TIME, and on
-``homeassistant.update_entity`` for any BTWB entity.
+HistoryCoordinator: entities read the store directly (it is local); a refresh
+is the incremental sync. Runs at startup, daily at SYNC_TIME, and on
+``homeassistant.update_entity`` for the calendar or "on this day" sensor.
+
+FitnessCoordinator: fetches the Fitness Level overview + 8 category pages
+every FITNESS_INTERVAL and keeps the snapshot in the store, so a restart shows
+the last values without re-fetching.
+
+Both stay available when BTWB can't be reached: what they show is the last
+data fetched, and the next run catches up.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 import logging
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import dt as dt_util
 
 from .api import BtwbAuthError, BtwbClient, BtwbError
-from .const import BACKFILL_RETRY, DOMAIN
+from .const import (
+    BACKFILL_RETRY,
+    DOMAIN,
+    FITNESS_CATEGORIES,
+    FITNESS_INTERVAL,
+    FITNESS_PATH,
+)
+from .fitness import parse_category, parse_overview
 from .history import async_backfill, async_sync_recent
 from .store import HistoryStore
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class BtwbCoordinator(DataUpdateCoordinator[None]):
+@dataclass
+class BtwbData:
+    """What an entry keeps in runtime_data."""
+
+    history: HistoryCoordinator
+    fitness: FitnessCoordinator
+
+
+class HistoryCoordinator(DataUpdateCoordinator[None]):
     config_entry: ConfigEntry
 
     def __init__(
@@ -33,7 +59,8 @@ class BtwbCoordinator(DataUpdateCoordinator[None]):
         store: HistoryStore,
     ) -> None:
         super().__init__(
-            hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=None
+            hass, _LOGGER, config_entry=entry, name=f"{DOMAIN} history",
+            update_interval=None,
         )
         self.client = client
         self.store = store
@@ -46,8 +73,6 @@ class BtwbCoordinator(DataUpdateCoordinator[None]):
         except BtwbAuthError as err:
             raise ConfigEntryAuthFailed("BTWB rejected the email or password") from err
         except BtwbError as err:
-            # Everything shown comes from local storage, so stay available and
-            # catch up on the next sync.
             _LOGGER.warning("BTWB sync failed: %s", err)
 
     @callback
@@ -81,3 +106,55 @@ class BtwbCoordinator(DataUpdateCoordinator[None]):
         self.async_update_listeners()
         # Pick up anything logged on page 1 while the backfill was paging.
         await self.async_refresh()
+
+
+async def async_fetch_fitness(hass: HomeAssistant, client: BtwbClient) -> dict[str, Any]:
+    """Overview + every category page -> one snapshot."""
+    base = FITNESS_PATH.format(member_id=client.member_id)
+    overview = await hass.async_add_executor_job(
+        parse_overview, await client.async_get_html(base)
+    )
+    for slug in FITNESS_CATEGORIES:
+        html = await client.async_get_html(f"{base}/{slug}")
+        results = await hass.async_add_executor_job(parse_category, html)
+        overview["categories"].setdefault(slug, {})["results"] = results
+    overview["fetched_at"] = dt_util.utcnow().isoformat()
+    return overview
+
+
+class FitnessCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
+    config_entry: ConfigEntry
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        client: BtwbClient,
+        store: HistoryStore,
+    ) -> None:
+        super().__init__(
+            hass, _LOGGER, config_entry=entry, name=f"{DOMAIN} fitness level",
+            update_interval=timedelta(seconds=FITNESS_INTERVAL),
+        )
+        self.client = client
+        self.store = store
+        self.data = store.fitness
+
+    @property
+    def is_stale(self) -> bool:
+        if not self.data or not (fetched := self.data.get("fetched_at")):
+            return True
+        age = dt_util.utcnow() - datetime.fromisoformat(fetched)
+        return age >= timedelta(seconds=FITNESS_INTERVAL)
+
+    async def _async_update_data(self) -> dict[str, Any] | None:
+        try:
+            snapshot = await async_fetch_fitness(self.hass, self.client)
+        except BtwbAuthError as err:
+            raise ConfigEntryAuthFailed("BTWB rejected the email or password") from err
+        except (BtwbError, ValueError) as err:
+            # ValueError: the page layout changed. Keep the last snapshot.
+            _LOGGER.warning("BTWB Fitness Level refresh failed: %s", err)
+            return self.data
+        self.store.async_set_fitness(snapshot)
+        return snapshot

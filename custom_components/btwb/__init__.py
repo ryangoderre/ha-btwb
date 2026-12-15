@@ -2,7 +2,8 @@
 
 Signs in on setup so bad credentials and outages surface in the UI, keeps a
 local copy of the workout history (backfilled once, then synced daily) and
-serves it as a calendar and an "on this day" sensor.
+serves it as a calendar and an "on this day" sensor, plus Fitness Level
+sensors refreshed every few hours.
 """
 from __future__ import annotations
 
@@ -18,13 +19,13 @@ from homeassistant.helpers.start import async_at_started
 
 from .api import BtwbAuthError, BtwbClient, BtwbError
 from .const import SYNC_TIME
-from .coordinator import BtwbCoordinator
+from .coordinator import BtwbData, FitnessCoordinator, HistoryCoordinator
 from .store import HistoryStore
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = [Platform.CALENDAR, Platform.SENSOR]
 
-type BtwbConfigEntry = ConfigEntry[BtwbCoordinator]
+type BtwbConfigEntry = ConfigEntry[BtwbData]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: BtwbConfigEntry) -> bool:
@@ -47,25 +48,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: BtwbConfigEntry) -> bool
 
     store = HistoryStore(hass, entry.entry_id)
     await store.async_load()
-    coordinator = BtwbCoordinator(hass, entry, client, store)
-    entry.runtime_data = coordinator
+    history = HistoryCoordinator(hass, entry, client, store)
+    fitness = FitnessCoordinator(hass, entry, client, store)
+    entry.runtime_data = BtwbData(history, fitness)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _LOGGER.info(
         "BTWB signed in as member %s; %d results stored", member_id, len(store.results)
     )
 
     async def _on_started(_hass: HomeAssistant) -> None:
-        # After startup, so the first sync doesn't slow HA's boot.
+        # After startup, so the first fetches don't slow HA's boot.
         if store.meta.get("backfill_complete"):
-            await coordinator.async_refresh()
+            await history.async_refresh()
         else:
-            coordinator.async_start_backfill()
+            history.async_start_backfill()
+        if fitness.is_stale:  # else the stored snapshot is recent enough
+            await fitness.async_refresh()
 
     async def _daily_sync(_now) -> None:
-        await coordinator.async_refresh()
+        await history.async_refresh()
 
     async def _midnight(_now) -> None:
-        coordinator.async_update_listeners()  # "on this day" moves to the new date
+        history.async_update_listeners()  # "on this day" moves to the new date
 
     entry.async_on_unload(async_at_started(hass, _on_started))
     entry.async_on_unload(

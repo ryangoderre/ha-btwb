@@ -25,17 +25,21 @@ The site is Rails + Turbo + Stimulus, server-rendered. JSON requests return 406.
 - After login, discover the member ID from the page (e.g. links like `/members/<id>`, `/analyze/members/<id>`). Do not hardcode it.
 - Detect expired sessions (redirect to login) and re-login; raise `ConfigEntryAuthFailed` on bad credentials → reauth flow.
 
-### Fitness Level
+### Fitness Level (parsed in `fitness.py`, verified Dec 2026)
 - Overview: `/analyze/members/<id>/fitness_level`
-  - Overall level + 8 category levels and "change (N days)" text, "Levels last updated : <date>".
-  - History chart JSON in the `data-series` attribute of `.fitness-level-line-chart`:
-    `[{"data":[{"date":"2025-12-31","x":<ms>,"y":57,"confidence":"High"}, ...]}]`
-- Category pages: `/analyze/members/<id>/fitness_level/<slug>?report_date=YYYY-MM-DD`
+  - Overall: `.fitness-level-box` (`__value`, `.fitness-level__change`). Categories: one `.fl-category-level` each, slug from the `__title--name` link.
+  - Change: direction is the span class `fitness-level__change--positive|negative|no-change`, the number is unsigned; period in `--timeframe` ("(16 days)").
+  - Confidence is only an image: `confidence_level_small_<1|2|3>.png` = Low / Medium / High (matches the chart's `confidence` field).
+  - "Levels last updated : <date>" in `.fitness-levels__report-date`.
+  - History chart JSON in `data-series` of `.fitness-level-line-chart` (~7 points; not used — sensors build long-term stats themselves).
+- Category pages: `/analyze/members/<id>/fitness_level/<slug>`
   - Slugs: `powerlifts`, `olympiclifts`, `speed`, `endurance`, `body_weight_metcon`, `heavy_metcon`, `light_metcon`, `long_metcon`
-  - Same `data-series` history chart (dates may be null; use `x` ms timestamps).
-  - Result cards: name, level, date, score, source workout, linked to `/workout_sessions/<id>`.
-    Example (Power Lifts): Back Squat — level 70 — Aug 3, 2026 — 321 lbs — "Back Squat : 5-5-5".
-  - Metcon category page text: results must be **Rx'd within the last 6 months** to count (this is what the page says; an older help article says 1 year — trust the page). Track expiration for re-test reminders.
+  - Result cards: `.fitness-levels__category-levels .fl-category-level` (the "Update your scores" list below is `.fl-workout`, ignored). Two layouts:
+    - Lifts / speed / endurance: title = movement or distance; `<strong>321 lbs</strong><br/>Back Squat : 5-5-5` (score, then source workout).
+    - Metcons: title = the workout; `169 reps | Rx'd<br/><span class="improved">1 reps</span>`.
+  - Expired card: level `NA` + `.fl-category-level__value--removed` "Expired", date div gets `--expired`.
+  - **Results count for 1 year**, not 6 months: the default report window is "1 year" (buttons: 1 year / 6 months `d=1` / 3 months `d=0`); a Jan 2026 result still counted on Dec 14, 2026 and a Dec 7, 2025 one was expired. The page text saying "within the last 6 months" is wrong. `expires = date + 1 year` (Feb 29 → Feb 28).
+  - 29 cards total as of Dec 2026. Metcon card names change when a different workout's result replaces one.
 
 ### Workout history (list page)
 - `/members/<id>/workout_sessions?page=N` — 15 results per page, newest first. 189 pages / 2,835 results (Dec 2026).
@@ -87,7 +91,7 @@ Columns: `Date, Formatted Result, Result, Performed, Workout, Description, Notes
 1. **Skeleton + config flow** — `manifest.json` (requirements: `beautifulsoup4`), `const.py`, `config_flow.py` (email + password, validates real login, unique_id = member ID), `api.py` (login/CSRF/session, member ID discovery), strings/translations. Goal: "Beyond the Whiteboard" can be added in the test HA.
 2. **Scraper + store + backfill** — list-page parser, `store.py`, backfill with throttling, count check vs CSV.
 3. **Calendar + on-this-day sensor** + example Markdown dashboard card (`examples/`), plus the daily incremental sync (pulled forward from phase 5): startup + daily at `SYNC_TIME`, manual via `homeassistant.update_entity`.
-4. **Fitness Level sensors** — overview + 8 categories + per-result cards.
+4. **Fitness Level sensors** — overview + 8 categories + per-result cards; snapshot kept in the store, refreshed every `FITNESS_INTERVAL` (6 h).
 5. **Sync polish** — weekly re-scan, `full_resync` service, diagnostics (reauth flow already done in phase 1).
 
 Be polite to btwb.com: throttle requests, set a clear User-Agent, cache, and never scrape more than needed.

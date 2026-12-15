@@ -1,4 +1,5 @@
-"""Local copy of the account's workout history (JSON in .storage/)."""
+"""Local copy of the account's workout history and latest Fitness Level
+(JSON in .storage/)."""
 from __future__ import annotations
 
 from typing import Any
@@ -21,11 +22,15 @@ class HistoryStore:
         # e.g. backfill_complete, backfill_next_page, last_full_sync, last_sync
         self.meta: dict[str, Any] = {}
         self._by_date: dict[str, list[dict[str, Any]]] | None = None
+        # Latest Fitness Level snapshot, so sensors have values right after a
+        # restart without re-fetching 9 pages.
+        self.fitness: dict[str, Any] | None = None
 
     async def async_load(self) -> None:
         if data := await self._store.async_load():
             self.results = data.get("results", {})
             self.meta = data.get("meta", {})
+            self.fitness = data.get("fitness")
         self._by_date = None
 
     @property
@@ -36,7 +41,7 @@ class HistoryStore:
         return self._by_date
 
     def _data(self) -> dict[str, Any]:
-        return {"meta": self.meta, "results": self.results}
+        return {"meta": self.meta, "fitness": self.fitness, "results": self.results}
 
     def async_add(self, results: list[dict[str, Any]]) -> tuple[int, int]:
         """Insert or update results. Returns (new, changed); saves if either."""
@@ -54,6 +59,10 @@ class HistoryStore:
             self._by_date = None
             self._schedule_save()
         return new, changed
+
+    def async_set_fitness(self, snapshot: dict[str, Any]) -> None:
+        self.fitness = snapshot
+        self._schedule_save()
 
     def async_set_meta(self, **values: Any) -> None:
         self.meta.update(values)

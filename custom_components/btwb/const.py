@@ -18,5 +18,19 @@ MAX_HISTORY_PAGES = 2000  # safety stop; ~190 pages as of Dec 2026
 BACKFILL_RETRY = 30 * 60  # seconds before retrying a failed backfill
 SYNC_TIME = (21, 0)  # local (hour, minute) of the daily sync; also runs at startup
 
+FITNESS_PATH = "/analyze/members/{member_id}/fitness_level"  # + /<slug>
+FITNESS_INTERVAL = 6 * 60 * 60  # seconds between Fitness Level refreshes (9 pages)
+# Category slug -> sensor name ("<name> level").
+FITNESS_CATEGORIES = {
+    "powerlifts": "Power Lifts",
+    "olympiclifts": "Olympic Lifts",
+    "speed": "Speed",
+    "endurance": "Endurance",
+    "body_weight_metcon": "Bodyweight Metcon",
+    "heavy_metcon": "Heavy Metcon",
+    "light_metcon": "Light Metcon",
+    "long_metcon": "Long Metcon",
+}
+
 STORAGE_VERSION = 1
 SAVE_DELAY = 10  # seconds; batches the many small writes during a backfill
