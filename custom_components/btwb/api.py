@@ -11,12 +11,20 @@ from collections import Counter
 from dataclasses import dataclass
 import logging
 import re
+import time
 from urllib.parse import urljoin, urlparse
 
 import aiohttp
 from bs4 import BeautifulSoup
 
-from .const import BASE_URL, REQUEST_TIMEOUT, SESSION_PATH, SIGNIN_PATH, USER_AGENT
+from .const import (
+    BASE_URL,
+    REQUEST_INTERVAL,
+    REQUEST_TIMEOUT,
+    SESSION_PATH,
+    SIGNIN_PATH,
+    USER_AGENT,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -110,6 +118,8 @@ class BtwbClient:
         self._email = email
         self._password = password
         self._login_lock = asyncio.Lock()
+        self._request_lock = asyncio.Lock()
+        self._last_request = 0.0
         self.member_id: str | None = None
 
     async def async_login(self) -> str:
@@ -190,6 +200,17 @@ class BtwbClient:
         raise BtwbError(f"Too many redirects for {path_or_url}")
 
     async def _request(self, method: str, url: str, **kwargs) -> _Response:
+        # One request at a time, at least REQUEST_INTERVAL apart: be polite.
+        async with self._request_lock:
+            wait = self._last_request + REQUEST_INTERVAL - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            try:
+                return await self._send(method, url, **kwargs)
+            finally:
+                self._last_request = time.monotonic()
+
+    async def _send(self, method: str, url: str, **kwargs) -> _Response:
         try:
             async with self._session.request(
                 method,

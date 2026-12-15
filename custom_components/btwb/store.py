@@ -1,0 +1,59 @@
+"""Local copy of the account's workout history (JSON in .storage/)."""
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
+
+from .const import DOMAIN, SAVE_DELAY, STORAGE_VERSION
+
+
+class HistoryStore:
+    """Results keyed by BTWB session ID, plus sync bookkeeping in ``meta``."""
+
+    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
+        self._store: Store[dict[str, Any]] = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}"
+        )
+        self.results: dict[str, dict[str, Any]] = {}
+        # e.g. backfill_complete, backfill_next_page, last_full_sync
+        self.meta: dict[str, Any] = {}
+
+    async def async_load(self) -> None:
+        if data := await self._store.async_load():
+            self.results = data.get("results", {})
+            self.meta = data.get("meta", {})
+
+    def _data(self) -> dict[str, Any]:
+        return {"meta": self.meta, "results": self.results}
+
+    def async_add(self, results: list[dict[str, Any]]) -> tuple[int, int]:
+        """Insert or update results. Returns (new, changed); saves if either."""
+        new = changed = 0
+        for result in results:
+            old = self.results.get(result["id"])
+            if old == result:
+                continue
+            if old is None:
+                new += 1
+            else:
+                changed += 1
+            self.results[result["id"]] = result
+        if new or changed:
+            self._schedule_save()
+        return new, changed
+
+    def async_set_meta(self, **values: Any) -> None:
+        self.meta.update(values)
+        self._schedule_save()
+
+    def _schedule_save(self) -> None:
+        # Batched; HA also flushes pending writes on shutdown.
+        self._store.async_delay_save(self._data, SAVE_DELAY)
+
+    async def async_save(self) -> None:
+        await self._store.async_save(self._data())
+
+    async def async_remove(self) -> None:
+        await self._store.async_remove()

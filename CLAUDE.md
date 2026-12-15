@@ -38,15 +38,19 @@ The site is Rails + Turbo + Stimulus, server-rendered. JSON requests return 406.
   - Metcon category page text: results must be **Rx'd within the last 6 months** to count (this is what the page says; an older help article says 1 year — trust the page). Track expiration for re-test reminders.
 
 ### Workout history (list page)
-- `/members/<id>/workout_sessions?page=N` — 15 results per page, newest first. ~189 pages for ~2,834 results.
+- `/members/<id>/workout_sessions?page=N` — 15 results per page, newest first. 189 pages / 2,835 results (Dec 2026).
 - Each result is `li.workout_session` with id `workout_session_<session_id>`:
   - Date: `.post-privacy-text` → "December 09, 2026" (parse `%B %d, %Y`)
-  - Title: `.item_title` → `"<Workout name> : <Formatted Result> | Rx'd"`
-    - Workout names can contain " : " (e.g. `Back Squat : 3-3-3-3-3 : 3225 lbs | ... | Rx'd`) → split on the LAST " : ".
-    - Strip the trailing `| Rx'd`. Scaled results likely say `Not Rx'd` — verify against a real modified result.
-    - A PR delta may be appended to the title text (e.g. `... | Rx'd 1 min 32.5 secs`); `.improved` / `.worsened` elements flag it. Read the title element's own text, not the whole block.
+  - Title: `.item_title` holds two links (parsed in `parser.py`, verified Dec 2026):
+    `<a href="/workouts/<workout_id>-slug">Workout name</a> : <b><a href="/workout_sessions/<id>">Formatted Result | Rx'd</a></b>`
+    - Workout names can contain " : " — take them from the `/workouts/` link, never split the text.
+    - Long names are truncated with "..." on the list page (~2% of results).
+    - Last `|` part of the result is the Rx flag: `Rx'd` or `Not Rx'd` (scaled).
+    - A change vs. the previous attempt is a sibling `span.improved` / `span.worsened` (e.g. `1 min 32.5 secs`).
+  - Pagination: a "Load next 15 workout posts" link to `?page=N+1`; the last page has none, pages past the end are empty.
+  - Order is posting order, not workout date (old imported results are out of date order) — key by session ID only.
   - Description: `.workout-description` (movements, loads, rep scheme)
-  - Athlete notes: `.feed_item_info > i`
+  - Athlete notes: `.feed_item_info > i` (plain text, multi-line)
 - Session detail `/workout_sessions/<id>` has per-set loads, per-set levels, overall Workout Level, Rx flag (not needed for phase 1).
 - **Export** is a POST button on the list page and the CSV is **emailed**, not downloaded — not usable for automated sync.
 
@@ -54,14 +58,14 @@ The site is Rails + Turbo + Stimulus, server-rendered. JSON requests return 406.
 Columns: `Date, Formatted Result, Result, Performed, Workout, Description, Notes`
 - `Formatted Result` is human-readable ("3 mins 30 secs", "8 rounds + 30 Rows | 760 reps", "175 lbs | 175 lbs"); `Result` is raw numeric (ms, kg, meters).
 - `Performed`: `prescribed` | `modified`.
-- No session IDs, no time of day, rows not date-sorted, ~8 exact duplicate rows, ~100 results with no score ("Completed").
+- No session IDs, no time of day, rows not date-sorted. 3 exact duplicate rows — real separate sessions on BTWB, keep them. 237 `Completed` results + 6 with an empty score.
 - Lift results lead with total volume: `5625 lbs | 225 lbs, 225 lbs, ...` — the part after `|` is the interesting display value.
 
 ## Design
 
 - **Storage:** integration's own `Store` (JSON in `.storage/`), keyed by BTWB session ID. ~6k results ≈ 1–3 MB — fine. Keep the full list in memory, index by `MM-DD` for on-this-day. Save only when data changes, with `async_delay_save`. Switch to SQLite only if search/filter features are added later.
 - **Never put the full history in entity attributes** (recorder 16 KB attribute limit, websocket bloat).
-- **Backfill:** on first setup, page through all list pages with ~1 s delay between requests (~3 min). Validate the count against the user's CSV (2,834 results as of Dec 2026).
+- **Backfill:** on first setup, page through all list pages with ≥1 s between requests (~8 min in practice; resumable via `meta.backfill_next_page`). Validated Dec 2026 with `scripts/compare_csv.py`: every date matches the user's CSV (2,834 rows; the store had 1 newer result).
 - **Daily sync:** fetch page 1; keep paging while results are unseen session IDs.
 - **Edits/deletes:** weekly re-scan of the first few pages; `btwb.full_resync` service for everything.
 - **Fitness Level refresh:** a few times a day (9 page loads).
