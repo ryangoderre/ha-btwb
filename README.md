@@ -3,11 +3,40 @@
 Beyond the Whiteboard (btwb.com) integration for Home Assistant. It signs in to
 the BTWB website with your account and keeps a local copy of your workout history.
 
+This is an unofficial, personal project, not made or supported by Beyond the
+Whiteboard. BTWB has no public API, so it reads the same pages you see when
+signed in, slowly and only as often as needed.
+
+## Requirements
+
+Home Assistant 2026.11 or newer, and a BTWB account.
+
+## Installation
+
+### HACS (recommended)
+
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ryangoderre&repository=ha-btwb&category=integration)
+
+Or by hand:
+
+1. In HACS, open the **⋮** menu → **Custom repositories**.
+2. Add `https://github.com/ryangoderre/ha-btwb` with the type **Integration**.
+3. Find **Beyond the Whiteboard** in HACS, download it, and restart Home Assistant.
+
+### Manual
+
+Copy `custom_components/btwb` into your Home Assistant `config/custom_components/`
+folder (leave out any `__pycache__` folder) and restart Home Assistant.
+
+The type icons are optional and installed separately, see
+[Level type icons](#level-type-icons).
+
 ## Setup
 
-Copy `custom_components/btwb` to your Home Assistant `config/custom_components/`,
-restart, then **Settings → Devices & services → Add integration → Beyond the
-Whiteboard** and sign in with your BTWB email and password.
+[![Open your Home Assistant instance and start setting up Beyond the Whiteboard.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=btwb)
+
+Or go to **Settings → Devices & services → Add integration → Beyond the
+Whiteboard**, and sign in with your BTWB email and password.
 
 The first time, it downloads your whole history in the background (about 8
 minutes for ~2,800 results; it resumes if Home Assistant restarts). After that
@@ -52,12 +81,13 @@ Results logged on Feb 29 show on Feb 28 in non-leap years.
 
 ## BTWB panel
 
-The integration adds **BTWB** to the sidebar, for every user, with three tabs:
+The integration adds **BTWB** to the sidebar, for every user, with four tabs:
 
 - **Fitness Level**: your overall level and each category as gauges with
   their type, and every result behind them with its level, score, date and
   when it expires (soonest first, so you know what to re-test). Tap a
-  category to show only its results.
+  category to show only its results. A key shows every type icon with its
+  range (Rabbit 0–9 … Dragon 90–99), with your current type outlined.
 - **On this day**: what you logged on a date in every year. Defaults to
   today; use ‹ › or the date picker for any other day.
 - **Search**: searches workout names, descriptions and your notes. Every word
@@ -66,6 +96,10 @@ The integration adds **BTWB** to the sidebar, for every user, with three tabs:
 - **Records**: every lift and workout you've done at least twice, with your
   best, its date and how often you've done it. Filter by name, e.g.
   "front squat".
+
+Each list shows 15 items at first; **Show N more** adds 15 at a time and
+**Show less** goes back to 15. Changing a search, filter or date starts the
+list over.
 
 Click any workout name in the panel to open its page: personal best (and
 best scaled), the latest result, best by rep count for lifts (heaviest single,
@@ -123,7 +157,7 @@ the browser to get the new card.
 ### Level type icons
 
 The Fitness Level card and the `*_type` sensors can show BTWB's icon for each
-type, as Home Assistant icons `btwb:fox` … `btwb:dragon`. Like all icons they
+type, as Home Assistant icons `btwb:rabbit`, `btwb:fox` … `btwb:dragon`. Like all icons they
 are drawn in the theme's text colour: white on dark themes, black on light.
 They're BTWB's artwork, so they aren't in this repo. Make them from a picture
 of BTWB's 3×3 type chart (orange icons on white, Fox to Dragon in reading
@@ -134,7 +168,9 @@ python3 scripts/make_level_icons.py levels.jpg /config/www/btwb
 ```
 
 This writes `btwb-icons.js` (the icon set) plus plain `-white` and `-black`
-SVGs of each icon. The rabbit for levels 0–9 is drawn for this project and
+SVGs of each icon. Home Assistant only needs `btwb-icons.js`; keep the SVGs
+somewhere safe instead, as `--from-svg <folder>` rebuilds the icon set from
+the `-black` ones without tracing the picture again. The rabbit for levels 0–9 is drawn for this project and
 included by the script. Restart Home Assistant: the integration loads the icon set
 when `/config/www/btwb/btwb-icons.js` exists, then reload the browser.
 The script needs Pillow and the `potrace` program, both easy to get in the
@@ -143,7 +179,7 @@ still works, just without the icons, and the type sensors use a paw icon.
 
 ## Development
 
-Tests cover the page parser and display logic and need no Home Assistant:
+Tests cover the page parsers, display logic, search and records, and need no Home Assistant:
 
 ```sh
 pip install pytest beautifulsoup4

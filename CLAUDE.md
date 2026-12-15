@@ -9,11 +9,15 @@ Out of scope for now: other BTWB stats (leaderboards, movement history, imbalanc
 
 ## Dev environment
 
-- Repo: `~/Documents/GitHub/ha-btwb` (private, pushed with GitHub Desktop)
+- Repo: `~/Documents/GitHub/ha-btwb`, GitHub `ryangoderre/ha-btwb`, **public** (for HACS), pushed with GitHub Desktop. Anything committed is visible to everyone: test fixtures stay anonymized (member 42, made-up results).
 - Integration code: `custom_components/btwb/`
-- Test HA runs in Docker on the Mac: the `ha-test` container, defined in `~/Documents/GitHub/ha-bills/docker-compose.yml` and shared with ha-bills (config dir `ha-bills/config`). `custom_components/btwb` is bind-mounted to `/config/custom_components/btwb`. Restart with `docker restart ha-test` to pick up changes. The two integrations share only this test container, nothing in code or production.
+- Test HA runs in Docker on the Mac (`:stable` image, keep it on production's HA version — 2026.12.2 as of Dec 15, 2026): the `ha-test` container, defined in `~/Documents/GitHub/ha-bills/docker-compose.yml` and shared with ha-bills (config dir `ha-bills/config`). `custom_components/btwb` is bind-mounted to `/config/custom_components/btwb`. Restart with `docker restart ha-test` to pick up changes. The two integrations share only this test container, nothing in code or production.
 - Same setup pattern as the user's existing `ha-bills` integration (`~/Documents/GitHub/ha-bills`) — follow its conventions where sensible.
-- Production: HA OS on a Raspberry Pi 4 (SSD). Deploy by copying the folder to `/config/custom_components/` (later maybe HACS).
+- Production: HA OS on a Raspberry Pi 4 (SSD), HA 2026.12.2 (Dec 2026), installed through **HACS** as a custom repository, like ha-bills-budget.
+  - Release: bump `version` in `manifest.json`, commit, then publish a GitHub release whose tag matches (`0.1.0`, no `v`, like ha-bills). HACS offers the update in HA.
+  - `hacs.json` (name, minimum HA 2026.11.0, the oldest version tested) and `.github/workflows/validate.yml` (HACS action, hassfest, pytest on Python 3.13; copied from ha-bills). hassfest passes locally: `docker run --rm --platform linux/amd64 -v "$PWD":/github/workspace ghcr.io/home-assistant/hassfest`.
+  - Manual copy (fallback): only `custom_components/btwb/`, **without `__pycache__/`** (the test HA writes `.pyc` files into the bind-mounted repo folder). `tests/`, `scripts/` and `examples/` never go to HA.
+  - For the type icons, `/config/www/btwb/btwb-icons.js` is the only file HA needs. The `<type>-white/-black.svg` next to it (test HA: `ha-bills/config/www/btwb/`) are the traced source for `make_level_icons.py --from-svg`: keep them on the Mac, don't deploy them. The user's original type-chart picture isn't kept here.
 - Never commit credentials, the BTWB CSV export, or personal workout data. `.gitignore` excludes `*.csv`, `.env`, `secrets.yaml`.
 
 ## BTWB has no public/JSON API — scrape the website
@@ -68,7 +72,7 @@ Columns: `Date, Formatted Result, Result, Performed, Workout, Description, Notes
 
 ## Design
 
-- **Storage:** integration's own `Store` (JSON in `.storage/`), keyed by BTWB session ID. ~6k results ≈ 1–3 MB — fine. Keep the full list in memory, index by `MM-DD` for on-this-day. Save only when data changes, with `async_delay_save`. Switch to SQLite only if search/filter features are added later.
+- **Storage:** integration's own `Store` (JSON in `.storage/`), keyed by BTWB session ID. ~6k results ≈ 1–3 MB — fine. Keep the full list in memory, index by `MM-DD` for on-this-day. Save only when data changes, with `async_delay_save`. Search (phase 6) and records (phase 7) run in memory over the store, with cached indexes rebuilt only when results change; SQLite isn't needed at this size.
 - **Never put the full history in entity attributes** (recorder 16 KB attribute limit, websocket bloat).
 - **Backfill:** on first setup, page through all list pages with ≥1 s between requests (~8 min in practice; resumable via `meta.backfill_next_page`). Validated Dec 2026 with `scripts/compare_csv.py`: every date matches the user's CSV (2,834 rows; the store had 1 newer result).
 - **Daily sync:** fetch page 1; go on only while a whole page is unseen. Back-dated results older than page 1 (~2 weeks) are missed until a re-scan or full resync.
@@ -96,16 +100,17 @@ Columns: `Date, Formatted Result, Result, Performed, Workout, Description, Notes
 3. **Calendar + on-this-day sensor** + example Markdown dashboard card (`examples/`), plus the daily incremental sync (pulled forward from phase 5): startup + daily at `SYNC_TIME`, manual via `homeassistant.update_entity`.
 4. **Fitness Level sensors** — overview + 8 categories + per-result cards; snapshot kept in the store, refreshed every `FITNESS_INTERVAL` (12 h; levels only change with new or expiring results).
 5. **Sync polish** — weekly re-scan, `btwb.full_resync` action (background, persistent notification when done), diagnostics (credentials and title redacted, counts only). Reauth flow was done in phase 1.
-6. **BTWB sidebar panel** — a "BTWB" sidebar entry for every user (not admin-only; the data isn't sensitive) with three tabs:
-   - **Fitness Level**: the level card for overall + each category, and every result card with its level, score, date and expiry (what to re-test, and when).
+6. **BTWB sidebar panel** — a "BTWB" sidebar entry for every user (not admin-only; the data isn't sensitive) with three tabs (phase 7 adds a fourth, Records):
+   - **Fitness Level**: the level card for overall + each category, a key of the 10 type icons with their ranges (current type outlined), and every result card with its level, score, date and expiry (what to re-test, and when).
    - **On this day**: like the card, but any date (‹ › and a date picker).
-   - **Search**: text over workout name, description and notes (all words must match), filters for date range and Rx'd/scaled, newest first, paged, linking to the session on BTWB.
+   - **Search**: text over workout name, description and notes (all words must match), filters for date range and Rx'd/scaled, newest first, linking to the session on BTWB.
+   - **Lists show 15 items** (`PAGE` in the panel) with Show N more / Show less and "Showing X of Y": Fitness results, On this day, Search, Records, detail attempts. Search fetches 15 at a time (`offset`/`limit` on `btwb/search`); the others are already in memory. Changing a filter, sort, date or category goes back to 15.
    Served from the integration (`frontend/btwb-panel.js`, vanilla JS like the card) and registered with `panel_custom`; data comes over websocket commands (`btwb/…`) from the local store, so it makes **no** BTWB requests. In-memory search is fast enough at this size; no SQLite. The dashboard cards stay for dashboards.
 7. **Records + drill-down** — personal bests per movement and per repeated workout (`records.py`, pure; computed locally from stored results, no BTWB requests):
    - **Scores** read from the formatted result: load (heaviest set; the part after `|` when the head is total volume or "Completed"), time (lower is better), reps, rounds (+ partial), distance/calories. "Completed"/empty can't be ranked (~12%).
    - **Grouping:** lifts by movement (part before " : ", e.g. all "Front Squat : …" rep schemes together) when any of its results is a load; everything else by exact workout name. ~2% truncated names ("…") may split a group.
    - **Bests:** a group's main score kind is its most common one; best = Rx'd (or no Rx flag) results of that kind, best scaled separately. Lifts also get the heaviest set per rep count (from "1x3", "5-5-5", "1 Rep Max"). PR = better than every earlier attempt. Bests can differ from BTWB's own PR markers.
    - **Panel:** a **Records** tab (every lift, and every workout done 2+ times, with best/date/attempts, filterable) and a detail page opened by clicking any workout name in the panel (best, best scaled, rep bests, chart over time, all attempts with PRs marked). Names keep a small ↗ link to BTWB.
-   - Verified Dec 2026: heaviest Front Squat = 315 lbs on 2025-10-10 ("Front Squat : 1 Rep Max"), 62 Front Squat results.
+   - Verified Dec 2026: heaviest Front Squat = 315 lbs, first on 2023-06-12 and matched on 2025-10-10 ("Front Squat : 1 Rep Max"; equal later scores are listed as `ties`, shown "Matched"); 71 Front Squat results once rep-scheme names like "Front Squat 2-2" are grouped in. Records lists 162 groups.
 
 Be polite to btwb.com: throttle requests, set a clear User-Agent, cache, and never scrape more than needed.

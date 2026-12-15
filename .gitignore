@@ -183,3 +183,5 @@ cython_debug/
 *.csv
 .env
 secrets.yaml
+# macOS
+.DS_Store
