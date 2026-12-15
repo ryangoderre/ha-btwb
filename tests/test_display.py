@@ -67,3 +67,13 @@ def test_feb_29_shows_on_feb_28_in_non_leap_years():
 
 def test_on_this_day_empty():
     assert display.on_this_day({}, date(2026, 12, 25)) == []
+
+
+def test_backfill_message():
+    results = [_r("1", "2015-03-02"), _r("2", "2026-12-14")]
+    results += [_r(str(i), "2020-01-01") for i in range(3, 1201)]
+    msg = display.backfill_message(results)
+    assert msg.startswith("Your BTWB history is downloaded: 1,200 results from 2015 to 2026.")
+    assert "[BTWB](/btwb)" in msg
+    assert "1 result from 2026." in display.backfill_message([_r("1", "2026-12-14")])
+    assert "no results yet" in display.backfill_message([])

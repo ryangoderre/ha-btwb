@@ -1,13 +1,15 @@
 DOMAIN = "btwb"
 NAME = "Beyond the Whiteboard"
-VERSION = "0.1.0"  # keep in step with manifest.json
+VERSION = "0.1.1"  # keep in step with manifest.json
 
 BASE_URL = "https://btwb.com"
 SIGNIN_PATH = "/signin"
 SESSION_PATH = "/session"
 
-# Sent on every request so BTWB can tell who is calling.
-USER_AGENT = f"ha-btwb/{VERSION} (Home Assistant custom integration)"
+# Sent on every request so BTWB can tell what is calling and where to find the
+# project. Software only: never put the user's account or email in here.
+PROJECT_URL = "https://github.com/ryangoderre/ha-btwb"
+USER_AGENT = f"ha-btwb/{VERSION} (Home Assistant custom integration; +{PROJECT_URL})"
 REQUEST_TIMEOUT = 30  # seconds
 REQUEST_INTERVAL = 1.0  # min seconds between requests to btwb.com
 

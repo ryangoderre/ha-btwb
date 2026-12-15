@@ -38,6 +38,7 @@ from .const import (
     RESCAN_DAYS,
     RESCAN_PAGES,
 )
+from .display import backfill_message
 from .fitness import parse_category, parse_overview
 from .history import async_backfill, async_rescan, async_sync_recent
 from .store import HistoryStore
@@ -122,6 +123,14 @@ class HistoryCoordinator(DataUpdateCoordinator[None]):
             )
             return
         self.async_update_listeners()
+        # Only the first download gets here (later syncs and resyncs don't), so
+        # this says once that the history is ready.
+        persistent_notification.async_create(
+            self.hass,
+            backfill_message(self.store.results.values()),
+            title="BTWB history downloaded",
+            notification_id=f"{DOMAIN}_backfill_{self.config_entry.entry_id}",
+        )
         # Pick up anything logged on page 1 while the backfill was paging.
         await self.async_refresh()
 

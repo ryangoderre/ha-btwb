@@ -135,3 +135,22 @@ def on_this_day(
                 }
             )
     return workouts
+
+
+def backfill_message(results: Iterable[dict[str, Any]]) -> str:
+    """The notification text when the first history download finishes."""
+    dates = sorted(r["date"] for r in results if r.get("date"))
+    if not dates:
+        return (
+            "Your BTWB history is downloaded, but it has no results yet. New "
+            "results show up after the daily sync."
+        )
+    first, last = dates[0][:4], dates[-1][:4]
+    years = first if first == last else f"{first} to {last}"
+    count = f"{len(dates):,} result{'' if len(dates) == 1 else 's'}"
+    return (
+        f"Your BTWB history is downloaded: {count} from {years}.\n\n"
+        "Open [BTWB](/btwb) in the sidebar to see your Fitness Level, what you did "
+        "on this day in past years, search your workouts and see your records. "
+        "New results are picked up every day."
+    )

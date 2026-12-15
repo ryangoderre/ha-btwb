@@ -1,11 +1,14 @@
 # ha-btwb
 
+<img src="custom_components/btwb/brand/icon.png" alt="" width="96" align="right">
+
 Beyond the Whiteboard (btwb.com) integration for Home Assistant. It signs in to
 the BTWB website with your account and keeps a local copy of your workout history.
 
-This is an unofficial, personal project, not made or supported by Beyond the
-Whiteboard. BTWB has no public API, so it reads the same pages you see when
-signed in, slowly and only as often as needed.
+> **Unofficial.** This is a personal project. It is not affiliated with,
+> endorsed by or supported by Beyond the Whiteboard (BTWB, LLC). It only
+> *reads* your own data from btwb.com, as you would in a browser. See the
+> [Disclaimer](#disclaimer).
 
 ## Requirements
 
@@ -39,8 +42,9 @@ Or go to **Settings → Devices & services → Add integration → Beyond the
 Whiteboard**, and sign in with your BTWB email and password.
 
 The first time, it downloads your whole history in the background (about 8
-minutes for ~2,800 results; it resumes if Home Assistant restarts). After that
-it checks for new results at startup and every day at 21:00. To check right now,
+minutes for ~2,800 results; it resumes if Home Assistant restarts), and shows a
+notification when it's done. Your Fitness Level shows up within a minute, before
+the history is complete. After that it checks for new results at startup and every day at 21:00. To check right now,
 run the `homeassistant.update_entity` action on `calendar.btwb_workouts`.
 
 Once a week that daily check re-reads the last ~2 months instead, to pick up
@@ -187,3 +191,49 @@ pytest -q
 ```
 
 `scripts/compare_csv.py` checks the stored history against a BTWB CSV export.
+
+## Disclaimer
+
+**Not affiliated with BTWB.** This integration is an independent, unofficial
+project. It is not affiliated with, endorsed, sponsored or supported by BTWB,
+LLC. BEYOND THE WHITEBOARD® and BTWB® are registered trademarks of BTWB, LLC.
+The names are used here only to say which service the integration works with.
+The integration's icon is this project's own drawing, not BTWB's logo. For help
+with this integration, open an issue here; please don't contact BTWB support
+about it.
+
+**Read-only, your own data.** You sign in with your own BTWB account, the same
+way you would in a browser. The integration then reads two kinds of pages that
+you can already see when signed in: your workout history and your Fitness
+Level. It never posts, edits or deletes anything on BTWB, and it never looks
+at other members' data. The only thing it sends to BTWB is your sign-in.
+BTWB has no public API, so the integration reads those web pages instead.
+
+**Gentle on BTWB's servers.**
+- It loads at most one page per second.
+- It identifies itself in every request, with a link back to this project
+  (User-Agent `ha-btwb/<version> (Home Assistant custom integration;
+  +https://github.com/ryangoderre/ha-btwb)`), so BTWB can see what it is and
+  how to reach its author.
+- After a one-time download of your history (about 190 pages, roughly 8
+  minutes), it loads about 20 pages a day: the first page of your history
+  once a day, a few more once a week, and the Fitness Level pages twice a day.
+- Everything it reads is saved in Home Assistant, so the panel, cards and
+  search never contact BTWB.
+
+**Your data stays with you.** Your email, password and workout data are
+stored only in your own Home Assistant. They are sent nowhere except to
+btwb.com when signing in and loading pages. There are no analytics and no
+other servers.
+
+**Personal, non-commercial use.** It's meant for your own BTWB account in your
+own Home Assistant. You're responsible for using it in line with
+[BTWB's terms](https://www.btwb.com/terms). If BTWB would like this project
+changed or taken down, please open an issue and it will be done promptly.
+
+**Level type icons.** BTWB's artwork is not included in this repository. The
+[icon script](#level-type-icons) only converts a picture you supply, for use
+in your own Home Assistant. Please don't share the icons it makes.
+
+**No warranty.** Provided as-is under the [MIT License](LICENSE). It may stop
+working, or show wrong data, if BTWB changes its website.
