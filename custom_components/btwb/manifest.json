@@ -1,6 +1,7 @@
 {
   "domain": "btwb",
   "name": "Beyond the Whiteboard",
+  "categories": ["health_wellbeing"],
   "codeowners": ["@ryangoderre"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
