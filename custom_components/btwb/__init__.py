@@ -133,6 +133,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: BtwbConfigEntry) -> bool
 
     async def _daily_sync(_now) -> None:
         await history.async_refresh()
+        # A result without its level yet: look again now instead of waiting
+        # out the rest of FITNESS_INTERVAL (9 page loads, once a day at most).
+        if fitness.has_pending:
+            await fitness.async_refresh()
 
     async def _midnight(_now) -> None:
         history.async_update_listeners()  # "on this day" moves to the new date

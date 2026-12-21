@@ -1,6 +1,6 @@
 DOMAIN = "btwb"
 NAME = "Beyond the Whiteboard"
-VERSION = "0.1.1"  # keep in step with manifest.json
+VERSION = "0.1.2"  # keep in step with manifest.json
 
 BASE_URL = "https://btwb.com"
 SIGNIN_PATH = "/signin"

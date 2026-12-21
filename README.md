@@ -69,7 +69,7 @@ or workout details.
 | `sensor.btwb_fitness_level` | Your overall Fitness Level, with confidence and recent change. |
 | `sensor.btwb_<category>_level` | One per category (Power Lifts, Olympic Lifts, Speed, Endurance and the four metcon types). `next_expiry` is when the next result stops counting. |
 | `sensor.btwb_fitness_type`, `sensor.btwb_<category>_type` | The animal for the level: Rabbit (0–9, this integration's own; BTWB leaves it blank), Fox (10–19), Wolf, Cheetah, Tiger, Lion, Grizzly, Griffin, Phoenix, Dragon (90–99). Also the `type` attribute of each level sensor. |
-| `sensor.btwb_<result>` | One per result that feeds a category, e.g. `sensor.btwb_back_squat`: state is its level; attributes have the score, date, source workout and `expires`. |
+| `sensor.btwb_<result>` | One per result that feeds a category, e.g. `sensor.btwb_back_squat`: state is its level; attributes have the score, date, source workout and `expires`. A result BTWB hasn't given a level yet is *pending*: unknown state, an hourglass icon and `pending: true` ("Pending" in the panel); the daily sync checks it again. |
 
 Fitness Level is refreshed every 12 hours. Results count toward it for one year;
 after that BTWB marks them expired and the sensor's state becomes unknown. When

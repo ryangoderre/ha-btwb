@@ -17,7 +17,7 @@ from .const import DATA_ICONS, FITNESS_CATEGORIES
 from .coordinator import FitnessCoordinator, HistoryCoordinator
 from .display import on_this_day, session_url
 from .entity import BtwbEntity
-from .fitness import LEVEL_TYPES, level_type
+from .fitness import LEVEL_TYPES, is_pending, level_type
 
 
 class OnThisDaySensor(BtwbEntity[HistoryCoordinator], SensorEntity):
@@ -144,7 +144,6 @@ class FitnessTypeSensor(_FitnessBlockSensor):
 class FitnessResultSensor(BtwbEntity[FitnessCoordinator], SensorEntity):
     """One result card from a category page (e.g. Back Squat): state = its level."""
 
-    _attr_icon = "mdi:trophy-outline"
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(
@@ -171,7 +170,13 @@ class FitnessResultSensor(BtwbEntity[FitnessCoordinator], SensorEntity):
 
     @property
     def native_value(self) -> int | None:
-        return self._card["level"] if self._card else None  # None once expired
+        # None once expired, and while pending (BTWB has no level for it yet).
+        return self._card["level"] if self._card else None
+
+    @property
+    def icon(self) -> str:
+        card = self._card
+        return "mdi:timer-sand" if card and is_pending(card) else "mdi:trophy-outline"
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -185,6 +190,7 @@ class FitnessResultSensor(BtwbEntity[FitnessCoordinator], SensorEntity):
             "date": card["date"],
             "expires": card["expires"],
             "expired": card["expired"],
+            "pending": is_pending(card),
             "source_workout": card["source"],
             "change": card["change"],
             "improved": card["improved"],

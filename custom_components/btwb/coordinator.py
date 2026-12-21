@@ -39,7 +39,7 @@ from .const import (
     RESCAN_PAGES,
 )
 from .display import backfill_message
-from .fitness import parse_category, parse_overview
+from .fitness import is_pending, parse_category, parse_overview
 from .history import async_backfill, async_rescan, async_sync_recent
 from .store import HistoryStore
 
@@ -214,6 +214,15 @@ class FitnessCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
             return True
         age = dt_util.utcnow() - datetime.fromisoformat(fetched)
         return age >= timedelta(seconds=FITNESS_INTERVAL)
+
+    @property
+    def has_pending(self) -> bool:
+        """A result counts but BTWB hasn't given it a level yet."""
+        return any(
+            is_pending(card)
+            for cat in (self.data or {}).get("categories", {}).values()
+            for card in cat.get("results", [])
+        )
 
     async def _async_update_data(self) -> dict[str, Any] | None:
         try:

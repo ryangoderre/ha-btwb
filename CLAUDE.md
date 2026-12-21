@@ -45,6 +45,8 @@ The site is Rails + Turbo + Stimulus, server-rendered. JSON requests return 406.
     - Lifts / speed / endurance: title = movement or distance; `<strong>321 lbs</strong><br/>Back Squat : 5-5-5` (score, then source workout).
     - Metcons: title = the workout; `169 reps | Rx'd<br/><span class="improved">1 reps</span>`.
   - Expired card: level `NA` + `.fl-category-level__value--removed` "Expired", date div gets `--expired`.
+  - New result: the level is followed by a badge **inside the same div**, `77 <div class="fl-category-level__value--added">Added</div>` (seen Dec 2026 on Fight Gone Bad; reading the whole text gave "77 Added" → no level). `_parse_card` strips every `fl-category-level__value--*` child before reading the number and keeps `added`.
+  - **Pending** (`fitness.is_pending`): not expired but no level. Result sensor stays unknown with icon `mdi:timer-sand` and `pending: true`; the panel shows the hourglass + "Pending". The daily sync refreshes Fitness Level early while anything is pending (`FitnessCoordinator.has_pending`).
   - **Results count for 1 year**, not 6 months: the default report window is "1 year" (buttons: 1 year / 6 months `d=1` / 3 months `d=0`); a Jan 2026 result still counted on Dec 14, 2026 and a Dec 7, 2025 one was expired. The page text saying "within the last 6 months" is wrong. `expires = date + 1 year` (Feb 29 → Feb 28).
   - 29 cards total as of Dec 2026. Metcon card names change when a different workout's result replaces one.
 

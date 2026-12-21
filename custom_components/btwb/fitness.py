@@ -10,7 +10,11 @@ Category page: one ``.fl-category-level`` card per result that feeds the
 level. Two layouts:
   lifts / speed / endurance: ``<strong>321 lbs</strong><br/>Back Squat : 5-5-5``
   metcons (title is the workout): ``169 reps | Rx'd<br/><span class="improved">1 reps</span>``
-Expired cards show level "NA" plus an "Expired" label.
+Badges sit inside the level element, after the number: expired cards show
+"NA" plus ``__value--removed`` "Expired"; a result that just started counting
+shows ``__value--added`` "Added" ("77 Added"). Strip every badge before
+reading the number. A card that isn't expired but still has no number is
+*pending* (``is_pending``): its level shows up on a later refresh.
 
 Results count for one year: the page's default report window is "1 year",
 and a Jan 2026 result still counted in Dec 2026 while a Dec 2025 one had
@@ -40,6 +44,7 @@ _CATEGORY_HREF_RE = re.compile(r"/fitness_level/([a-z_]+)")
 _SESSION_HREF_RE = re.compile(r"/workout_sessions/(\d+)")
 _CHANGE_CLASS_RE = re.compile(r"fitness-level__change--(positive|negative|no-change)")
 _UPDATED_RE = re.compile(r"([A-Z][a-z]+ \d{1,2}, \d{4})")
+_BADGE_PREFIX = "fl-category-level__value--"
 
 
 def _text(el: Tag | None) -> str:
@@ -144,10 +149,16 @@ def _parse_card(card: Tag) -> dict[str, Any] | None:
     if not name or value_el is None or link is None or date_el is None:
         return None
 
-    removed = value_el.select_one(".fl-category-level__value--removed")
-    if removed is not None:
-        removed.extract()
-    expired = removed is not None or (
+    # "Expired", "Added", ...: remove them all, so only the number is left.
+    badges: set[str] = set()
+    for badge in value_el.find_all(
+        class_=lambda c: c is not None and c.startswith(_BADGE_PREFIX)
+    ):
+        badges.update(
+            c.removeprefix(_BADGE_PREFIX) for c in badge["class"] if c.startswith(_BADGE_PREFIX)
+        )
+        badge.extract()
+    expired = "removed" in badges or (
         "fl-category-level__result--date--expired" in date_el.get("class", [])
     )
 
@@ -175,6 +186,7 @@ def _parse_card(card: Tag) -> dict[str, Any] | None:
         "date": day,
         "expires": expires_on(day) if day else None,
         "expired": expired,
+        "added": "added" in badges,  # BTWB's "Added": newly counting
         "score": score,
         "rx": rx,
         "source": source,
@@ -182,6 +194,11 @@ def _parse_card(card: Tag) -> dict[str, Any] | None:
         "change": change,
         "improved": improved,
     }
+
+
+def is_pending(card: dict[str, Any]) -> bool:
+    """A result that counts (not expired) but has no level yet."""
+    return card.get("level") is None and not card.get("expired")
 
 
 def parse_category(html: str) -> list[dict[str, Any]]:

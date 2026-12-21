@@ -45,6 +45,7 @@ def test_lift_card():
         "date": "2026-08-03",
         "expires": "2027-08-03",
         "expired": False,
+        "added": False,
         "score": "321 lbs",
         "rx": None,
         "source": "Back Squat : 5-5-5",
@@ -71,10 +72,26 @@ def test_expired_card():
     assert c["expired"] is True and c["level"] is None
     assert c["score"] == "9 + (8 Pull-ups)"
     assert c["improved"] is False
+    assert not fitness.is_pending(c)  # no level because it expired
+
+
+def test_added_badge_is_not_part_of_the_level():
+    # BTWB's real markup for a new result: "77 <div ...--added>Added</div>".
+    c = _cards()["Cindy"]
+    assert (c["level"], c["added"], c["expired"]) == (77, True, False)
+    assert (c["score"], c["rx"], c["change"]) == ("21 rounds", True, "-1 rounds")
+    assert not fitness.is_pending(c)
+
+
+def test_card_without_a_level_yet_is_pending():
+    c = _cards()["Grace"]
+    assert (c["level"], c["expired"], c["added"]) == (None, False, False)
+    assert fitness.is_pending(c)
+    assert c["score"] == "3 mins 2 secs" and c["date"] == "2026-12-20"
 
 
 def test_only_result_cards_not_the_update_list():
-    assert len(fitness.parse_category(CATEGORY)) == 4
+    assert len(fitness.parse_category(CATEGORY)) == 6
 
 
 @pytest.mark.parametrize(

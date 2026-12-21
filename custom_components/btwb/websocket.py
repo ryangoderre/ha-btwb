@@ -17,7 +17,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, FITNESS_CATEGORIES
 from .display import result_item, same_day_all_years, session_url
-from .fitness import level_type
+from .fitness import is_pending, level_type
 from .search import search
 from .store import HistoryStore
 
@@ -86,6 +86,7 @@ def ws_fitness(
                 {
                     **card,
                     "type": level_type(card.get("level")),
+                    "pending": is_pending(card),
                     "url": session_url(card["session_id"]) if card.get("session_id") else None,
                     # Speed / endurance cards are titled by distance ("400M Run");
                     # their source workout names the group then.

@@ -365,7 +365,9 @@ class BtwbPanel extends HTMLElement {
             const rx = r.rx === true ? ` <span class="chip rx">Rx'd</span>` : r.rx === false ? ` <span class="chip scaled">Scaled</span>` : "";
             return `
               <tr class="${r.expired ? "expired" : ""}">
-                <td><div class="lvl">${r.type ? `<ha-icon icon="btwb:${esc(r.type.toLowerCase())}" title="${esc(r.type)}"></ha-icon>` : ""}${r.level ?? "–"}</div></td>
+                <td>${r.pending
+                  ? `<div class="lvl pending" title="BTWB hasn't worked out this level yet; it's checked again at the next sync"><ha-icon icon="mdi:timer-sand"></ha-icon>Pending</div>`
+                  : `<div class="lvl">${r.type ? `<ha-icon icon="btwb:${esc(r.type.toLowerCase())}" title="${esc(r.type)}"></ha-icon>` : ""}${r.level ?? "–"}</div>`}</td>
                 <td>${name}${source}</td>
                 <td class="wide">${esc(r.category)}</td>
                 <td>${esc(r.score || "–")}${rx}</td>
@@ -869,6 +871,7 @@ const STYLE = `
   tr.expired td { opacity: 0.5; }
   .lvl { display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 500; }
   .lvl ha-icon { --mdc-icon-size: 28px; }
+  .lvl.pending { color: var(--secondary-text-color); font-size: 14px; }
 
   .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
   .controls label { display: flex; align-items: center; gap: 6px; color: var(--secondary-text-color); }
